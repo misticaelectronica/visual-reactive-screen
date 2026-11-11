@@ -573,6 +573,29 @@ Thomas Wang/splitmix, vedi `computeSpiralDirection` in
 `brainFractalSpiralCanvas.ts`) è più affidabile di combinare
 `hashUnit(x, costante, costante)`.
 
+## Skill: Volti Deformati Nei Raster Brain
+
+Diagnosi verificata il 2026-11-10 (PIANO-063): i raster nascono a UNet
+448×256 (standard) o 512×320 (enhanced), e le figure intere hanno volti da
+20–60 px. A quella scala il negative prompt non basta: aggiungere termini sui
+volti non serve, e il tokenizer non legge la sintassi dei pesi `(x:1.4)`.
+
+- La correzione è la seconda passata sui volti (`sd15FaceDetail.ts`, usata
+  da `Sd15OnnxWebGpuRuntime.refineFaces`): YuNet a tasselli → ritaglio con
+  contesto → img2img a 384, forza 0,4 → ovale sfumato nell'immagine.
+- La passata è un'inferenza separata (`refine-faces`) che Psichedel chiede
+  tramite lo scheduler termico: non incatenarla alla generazione, altrimenti
+  il backoff dei `gap RAF` non può fermarla (collaudo 2026-11-10: 8,5 gap
+  al minuto invece di 6,3).
+- Log: `face-count` (volti da rifinire), `face-refine-N` (tempo per volto),
+  `passata volti completata/saltata/fallita`, `face-detail-error`.
+- Tutti i file SD sono locali (`brain-model://`), nessun download.
+- Soglia YuNet 0,8: più bassa prende le nuche delle figure di spalle e ci
+  disegna un viso.
+- Per provare parametri fuori dall'app conviene onnxruntime-node su
+  `dream-images/`. In Node 24 va cancellato `globalThis.Float16Array` prima
+  di caricarlo, altrimenti i tensori float16 vengono rifiutati.
+
 ## Skill: Basso Consumo
 
 Quando usare:
@@ -838,3 +861,11 @@ Insidie note (non ripartire da zero — vedi anche skill "Renderer Brain"):
   ridotto anche in stato `active`, non solo `entering`;
 - bilanciare per "fotogrammi mostrati" (`exposureWeight`), non per numero di
   comparse.
+- un'analisi del raster va guardata su immagini vere prima del collaudo, non
+  solo misurata. Procedura usata per CUT-OUT (PIANO-062): `sips -s format bmp
+  -z 270 480` su un campione di `dream-images/*.webp`, poi il modulo
+  compilato con l'esbuild di `node_modules/.pnpm` (`--bundle --platform=node
+  --alias:@shared=./src/shared`), lettura dei BMP in Node e mappa degli
+  elementi riscritta in BMP/PNG per guardarla. I conteggi da soli sembravano
+  buoni; le anteprime hanno mostrato fasce di paesaggio, porte e volti
+  spezzati scelti come elementi.

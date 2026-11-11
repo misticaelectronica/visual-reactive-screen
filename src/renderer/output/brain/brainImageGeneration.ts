@@ -12,20 +12,27 @@ import type { Sd15GuidanceMode } from './sd15OnnxWebGpu'
 export type BrainImageGenerationSettings = {
   quality: BrainImageQuality
   negativePrompt: string
+  /** Seconda passata sui volti: interruttore acceso e `lowPowerMode` spento. */
+  faceDetail: boolean
 }
 
 let activeSettings: BrainImageGenerationSettings = {
   quality: DEFAULT_SETTINGS.brainImageQuality,
   negativePrompt: DEFAULT_BRAIN_NEGATIVE_PROMPT,
+  faceDetail: DEFAULT_SETTINGS.brainFaceDetailEnabled && !DEFAULT_SETTINGS.lowPowerMode,
 }
 
 export function setBrainImageGenerationSettings(
-  settings: Pick<AppSettings, 'brainImageQuality' | 'brainNegativePrompt'> | undefined,
+  settings:
+    | (Pick<AppSettings, 'brainImageQuality' | 'brainNegativePrompt'> &
+      Partial<Pick<AppSettings, 'brainFaceDetailEnabled' | 'lowPowerMode'>>)
+    | undefined,
 ): void {
   if (!settings) return
   activeSettings = {
     quality: settings.brainImageQuality ?? DEFAULT_SETTINGS.brainImageQuality,
     negativePrompt: settings.brainNegativePrompt ?? DEFAULT_BRAIN_NEGATIVE_PROMPT,
+    faceDetail: settings.brainFaceDetailEnabled !== false && settings.lowPowerMode !== true,
   }
 }
 
@@ -79,6 +86,14 @@ export function resolveBrainImageSteps(
  * prompt; l'interludio, a bassa risoluzione e mai pensato per la leggibilità
  * delle figure, resta a ramo singolo per non raddoppiarne il costo.
  */
+export function resolveBrainFaceDetail(
+  mode: ImageRenderMode,
+  settings: Pick<BrainImageGenerationSettings, 'faceDetail'>,
+): boolean {
+  // Come la guidance: l'interludio non è pensato per la leggibilità delle figure.
+  return settings.faceDetail && mode !== 'interlude'
+}
+
 export function resolveBrainImageGuidanceMode(mode: ImageRenderMode): Sd15GuidanceMode {
   return mode === 'interlude' ? 'single-conditional' : 'cfg-batch'
 }

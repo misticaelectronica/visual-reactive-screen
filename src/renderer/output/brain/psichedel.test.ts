@@ -163,3 +163,76 @@ describe('Psichedel — blocco immagini esplicite d’emergenza', () => {
     expect(generator.modes).toEqual(['enhanced'])
   })
 })
+
+describe('Psichedel — seconda passata sui volti (PIANO-063)', () => {
+  function createFaceGenerator(faceCount: number, refineError?: Error) {
+    const calls: string[] = []
+    const generator: PsychedelImageGenerator = {
+      async generate() {
+        calls.push('generate')
+        return { blob: new Blob(['raster']), durationMs: 5, faceCount }
+      },
+      async refineFaces(blob) {
+        calls.push('refine')
+        if (refineError) throw refineError
+        expect(await blob.text()).toBe('raster')
+        return { blob: new Blob(['rifinito']), durationMs: 7, faceCount }
+      },
+      async release() {},
+      destroy() {},
+    }
+    return { generator, calls }
+  }
+
+  function countingScheduler(order: string[]) {
+    return {
+      async run<T>(task: () => Promise<T>): Promise<T> {
+        order.push('permesso')
+        return task()
+      },
+    }
+  }
+
+  it('chiede la passata come inferenza separata e manda in scena solo il raster rifinito', async () => {
+    const { generator, calls } = createFaceGenerator(1)
+    const order: string[] = []
+    const ready: Blob[] = []
+    const psichedel = new Psichedel(
+      generator, undefined, undefined, undefined, countingScheduler(order),
+    )
+    const scenes = await psichedel.generate(
+      buildStory(), Number.POSITIVE_INFINITY, (scene) => { if (scene.raster) ready.push(scene.raster) },
+    )
+    expect(calls).toEqual(['generate', 'refine'])
+    expect(order).toEqual(['permesso', 'permesso'])
+    expect(await scenes[0].raster?.text()).toBe('rifinito')
+    expect(await Promise.all(ready.map((blob) => blob.text()))).toEqual(['rifinito'])
+  })
+
+  it('senza volti non occupa un secondo turno dello scheduler', async () => {
+    const { generator, calls } = createFaceGenerator(0)
+    const order: string[] = []
+    const psichedel = new Psichedel(
+      generator, undefined, undefined, undefined, countingScheduler(order),
+    )
+    await psichedel.generate(buildStory())
+    expect(calls).toEqual(['generate'])
+    expect(order).toEqual(['permesso'])
+  })
+
+  it('con la deadline vicina salta la passata e tiene il raster', async () => {
+    const { generator, calls } = createFaceGenerator(2)
+    const psichedel = new Psichedel(generator)
+    const scenes = await psichedel.generate(buildStory(), performance.now() + 10_000)
+    expect(calls).toEqual(['generate'])
+    expect(await scenes[0].raster?.text()).toBe('raster')
+  })
+
+  it('se la passata fallisce tiene il raster non rifinito', async () => {
+    const { generator, calls } = createFaceGenerator(1, new Error('GPU occupata'))
+    const psichedel = new Psichedel(generator)
+    const scenes = await psichedel.generate(buildStory())
+    expect(calls).toEqual(['generate', 'refine'])
+    expect(await scenes[0].raster?.text()).toBe('raster')
+  })
+})

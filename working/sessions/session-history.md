@@ -1,5 +1,73 @@
 # Storico delle Sessioni di Lavoro (`session-history.md`)
 
+## SESSION-2026-11-11-PIANO-065-NODI-SVG
+
+- Richiesta del Capo Supremo: nodi con animazione precostituita (3 SVG di
+  `config/animated-svg/`) nella navigazione di STORY CONSTELLATION.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Aperto PIANO-065 (MACRO-050). Nuovo modulo `brainConstellationSvgNode.ts`,
+  fase `svg-inside` nello stage, IPC di lettura degli SVG, loader nel
+  controller.
+- Verifica in Electron: fotogramma 0 di Blue Methylene quasi nero → partenza a
+  caso fra 2 e 8 s del loop, `begin` SMIL spostati per la soglia.
+- Richieste successive dello stesso giorno: permanenza 3–9 s verificata e
+  corretta (prima fino a ~10,2 s); nodo animato dopo 20–35 s senza ingressi;
+  fondo scuro e SVG al 75%, varianti che non schiariscono il buio; sidebar
+  nascoste dentro i nodi.
+- Typecheck, eslint, 927 test verdi, `pnpm build` riuscito.
+- Stato finale: collaudo a schermo da eseguire.
+
+## SESSION-2026-11-10-PIANO-064-MAX-HEADROOM
+
+- Richiesta del Capo Supremo: glitch tipo Max Headroom nei glitch sulle storie.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Interpretazione: i glitch del Varco Percettivo (`brainRendererHost.ts`),
+  non il renderer `glitch-morph`.
+- Aperto PIANO-064 (MACRO-049). Nessun meccanismo nuovo: stesso armo e stesso
+  inviluppo del Varco. Aggiunti stutter a bande, frangia RGB, scanline e
+  strisce al neon; low power ridotto.
+- Typecheck, eslint, 886 test verdi.
+- 2026-11-11, collaudo «si vede poco»: coda propria del glitch dopo il flash
+  (450 ms pieno + 350 ms di calo), bande e scanline più forti. 901 test verdi.
+- Stato finale: nuovo collaudo a schermo da eseguire.
+
+## SESSION-2026-11-10-PIANO-063-VOLTI
+
+- Richiesta del Capo Supremo: i volti non devono essere deformati; il
+  negative prompt non basta.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Diagnosi dai log: UNet 448×256, volti di 20–60 px; negative prompt già con
+  `distorted faces`; ordine CFG corretto; pesi `(x:1.4)` non letti.
+- Scelta del Capo Supremo: seconda passata solo sul viso, prima una prova.
+- Aperto PIANO-063 (MACRO-048). Modulo puro `sd15FaceDetail.ts` con 11 test;
+  prova fuori dall'app con onnxruntime-node su raster archiviati, prompt e
+  seed reali. Soglia YuNet 0,8. App non modificata.
+- Approvazione del Capo Supremo («molto meglio, integrali se non mi fottono
+  le performance»). Integrata nel worker con budget: 2 volti, ≤ 140 px, mai
+  interludio, spenta in low power, casella nel pannello. 888 test verdi,
+  typecheck, lint, vite build.
+- Su disposizione del Capo Supremo encoder, YuNet e VAE decoder resi file
+  locali: nessun download a runtime per SD.
+- Collaudo: volti ok, performance peggiorate (12 s a volto, gap RAF 8,5/min
+  contro 6,3). Scelta del Capo Supremo: la passata passa dallo scheduler
+  termico come inferenza separata. 895 test verdi, lint, vite build.
+- Stato finale: ricollaudo dal vivo da eseguire.
+
+## SESSION-2026-11-10-PIANO-062-CUT-OUT
+
+- Richiesta del Capo Supremo: il brief CUT-OUT ANIMATION come nuovo renderer
+  Brain.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Sollevati una volta i punti fra brief e agents.md. Decisioni del Capo
+  Supremo: gesti a evento, riempimento locale, mazzo ordinario più pool basso.
+- Aperto PIANO-062 (MACRO-047). Implementato `brainCutOutCanvas.ts` e la
+  registrazione; 19 test dedicati, 874 verdi in tutto, typecheck, lint, vite
+  build.
+- Misura su 24 raster reali con anteprime: quattro varianti di
+  segmentazione. Adottata la più conservativa. Limite riportato invece di
+  continuare a tarare.
+- Stato finale: collaudo a schermo e scelta A/B/C da eseguire.
+
 ## SESSION-2026-11-06-PIANO-060-CONTORNI-VECTOR-MORPH
 
 - Richiesta del Capo Supremo: contorni degli oggetti di Vector Morph meno
@@ -3182,3 +3250,14 @@ Registro cronologico delle sessioni di sviluppo e manutenzione per **Mistica Ele
   «PSICHEDEL // BUFFER GREZZO».
 - **Verifica**: typecheck, lint, 855 test. Collaudo dal vivo da eseguire.
 
+## 2026-11-10 — ANIMATRONIX: morph senza spirali, avanzamento sul kick
+
+- **Richiesta**: togliere i movimenti a spirale nel morph fra raster di
+  ANIMATRONIX; farlo seguire di più la musica.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: `curlFreeFlow` in `brainAnimatronix.ts` (flusso del morph solo
+  irrotazionale); `AnimatronixClock.advance` accetta `kick` e avanza a
+  spinte sul colpo; metabolismo 0,7–1,3 sull'energia; nel controller energia
+  pesata per bande e `kickEnvelope` passato allo stage.
+- **Verifica**: typecheck, eslint, 900 test (4 nuovi; il test sui vortici
+  fallisce senza la correzione). Collaudo a schermo da eseguire.

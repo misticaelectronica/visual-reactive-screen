@@ -1,5 +1,91 @@
 # Stato Globale del Progetto (`STATE.md`)
 
+## STORY CONSTELLATION: nodi con SVG animati — PIANO-065 — 2026-11-11
+
+**FATTO, collaudo a schermo da eseguire (MACRO-050).** Richiesta del Capo
+Supremo: ogni tanto, e quando c'è da aspettare, entrare in un nodo e animare
+uno dei 3 SVG di `config/animated-svg/`; almeno 3 navigazioni su 5, non
+spesso; 3–9 s; animazione e colori a ritmo con filtri Filter Psiche e glitch
+Max Headroom. Fatto: blocchi di 5 navigazioni con 3 visite (prima quelle in
+cui a fine giro non c'è una storia pronta, obbligatoria quando le navigazioni
+rimaste bastano appena); stessa soglia d'ingresso/uscita delle storie;
+orologio SMIL a spinte sul kick, fermo in silenzio; variante Filter Psiche come
+filtro SVG + dinamiche colore di Filter Psiche; bande strappate con frangia,
+scanline e neon su beat forte a inizio battuta. Aggiornamenti stesso giorno: permanenza verificata 3–9 s su
+orologio reale (dissolvenza compresa); dopo 20–35 s senza ingressi si entra in
+un nodo animato; fondo sempre scuro, SVG al 75%, solo varianti che lasciano
+scuro il buio; sidebar sempre nascoste dentro i nodi. Nuovo IPC di lettura (serve `pnpm build`, fatto). 927 test
+verdi, typecheck, eslint. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## ANIMATRONIX: morph senza spirali, avanzamento sul kick — 2026-11-10
+
+**FATTO, collaudo a schermo da eseguire.** Richiesta del Capo Supremo:
+nel morph fra un raster e l'altro si vedevano ancora movimenti a spirale;
+ANIMATRONIX deve seguire di più la musica. Diagnosi (fatto verificato in
+test): fra raster di scene diverse il block matching di `computeMorphFlow`
+dà corrispondenze quasi casuali; levigate formano vortici (rapporto
+rotazione/gradiente 0,32). Fatto: del flusso si tiene solo la parte
+irrotazionale (`curlFreeFlow`, Helmholtz su 32×32), rapporto ora < 0,05.
+Musica: con segnale attivo il tempo della fase avanza a spinte sul
+`kickEnvelope` (45% fra i colpi, fino a 205% sul colpo), integrato nel tempo
+quindi senza scatti; peso dell'energia da ±15% a ±30%, bande pesate
+low/lowMid > mid/high. Silenzio invariato (piano minimo 0,3, nessuna spinta).
+Typecheck, eslint, 900 test verdi. DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## Glitch Max Headroom nel Varco — PIANO-064 — 2026-11-10
+
+**FATTO, collaudo a schermo da eseguire (MACRO-049).** Richiesta del Capo
+Supremo: glitch tipo Max Headroom nei glitch sulle storie. Interpretati come
+il Varco Percettivo (`brainRendererHost.ts`). Stesso armo, inviluppo e
+moltiplicatori di regime; cambia la grammatica: bande del fotogramma congelato
+strappate di lato a scatti (12 fps, 8 in low power; 5 bande, 3 in low power)
+con frangia ciano/magenta, scanline, strisce al neon con deriva a scatti.
+Senza un canvas leggibile (WebGL/SVG) restano scanline e strisce. 886 test
+verdi, typecheck, eslint. `glitch-morph` non toccato. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## Seconda passata sui volti — PIANO-063 — 2026-11-10
+
+**INTEGRATA, collaudo dal vivo da eseguire (MACRO-048).** Aggiornamento
+stesso giorno: il Capo Supremo ha approvato la prova («molto meglio») a
+condizione di non perdere performance. Passata nel worker, al massimo 2
+volti, volti oltre 140 px saltati, mai sull'interludio, spenta in
+`lowPowerMode`, casella nel pannello (default accesa). Primo collaudo: volti
+ok, ma un volto costa circa 12 s di GPU e i `gap RAF` salgono da 6,3 a 8,5
+al minuto. Ora la passata è un'inferenza separata regolata dallo scheduler
+termico (cooldown e backoff dei gap RAF), e la scena esce già rifinita.
+Tutti i file SD sono locali (anche il VAE decoder, prima scaricato).
+Restano in rete: tokenizer CLIP, Qwen, opus-mt. Da ricollaudare. Diagnosi: tutti i raster a UNet 448×256, volti di
+20–60 px; il negative prompt contiene già `distorted faces` e non basta.
+Scelta del Capo Supremo: seconda passata solo sul viso. Nuovo modulo puro
+`sd15FaceDetail.ts` (11 test): YuNet a tasselli, ritaglio con contesto,
+img2img a forza 0,4, ovale sfumato, media di colore. Prova con
+onnxruntime-node su raster veri con prompt e seed dal log: volti piccoli e
+medi nettamente ricostruiti, nessuna cucitura visibile; soglia YuNet 0,8
+perché a 0,72–0,75 prendeva nuche per volti. App non modificata. DEP-001 e
+DEP-002 `NON COINVOLTO`.
+
+## CUT-OUT — nuovo renderer Brain — PIANO-062 — 2026-11-10
+
+**FATTO, collaudo a schermo da eseguire (MACRO-047).** Brief del Capo
+Supremo archiviato in `team/briefs/brief-cut-out-animation-2026-11-10.md`.
+Decisioni del Capo Supremo: gesti a evento (nessuna deroga al Silenzio),
+riempimento locale delle parti nascoste, mazzo ordinario più pool basso.
+Fatto: renderer `cut-out` (`brainCutOutCanvas.ts`). Segmentazione per colore
+in casa; lastra con fondo ricostruito; al massimo 5 elementi (3 in low
+power), ognuno ≤ 14% del quadro. Un gesto alla volta, solo su beat (elementi
+`low`) o transiente di banda, poi la posa resta; passo a 12 fps; in silenzio
+nulla avanza. Registrato in tipo, registro, selettore, tendina ed etichetta.
+874 test verdi, typecheck, lint, vite build. **Limite misurato su 24
+raster**: la segmentazione per colore prende bene capi ben contrastati, ma
+a volte anche strisce di parete, e spezza i volti in primo piano. Strade A/B/C
+da decidere (piano §6). DEP-001 e DEP-002 `NON COINVOLTO`.
+Collaudi dello stesso giorno: «fermo» → corretti blocco sotto pressione,
+ampiezze, numero di elementi (fino a 10) e gesti contemporanei (fino a 3); il
+regime ha una soglia minima 0,6 sull'ampiezza (scostamento dal contratto
+comune, da confermare). Dettagli nel piano §6.
+
 ## Linee guida delle storie: scribacchini e Qwen separati — 2026-11-06
 
 **FATTO, solo documento.** `docs/linee-guida-storie-brain.md` riscritto su

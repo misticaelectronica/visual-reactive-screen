@@ -16,6 +16,24 @@ export type BrainImageGenerateRequest = {
   steps: number
   guidanceMode: Sd15GuidanceMode
   negativePrompt: string
+  /**
+   * Conta i volti da rifinire (PIANO-063); la passata vera è una
+   * `BrainImageRefineFacesRequest` separata, regolata dallo scheduler termico.
+   */
+  faceDetail: boolean
+}
+
+/** Seconda inferenza della passata sui volti (PIANO-063). */
+export type BrainImageRefineFacesRequest = {
+  id: string
+  type: 'refine-faces'
+  blob: Blob
+  prompt: string
+  seed: number
+  timeoutMs: number
+  artifactBaseUrl: string
+  wasmBaseUrl: string
+  negativePrompt: string
 }
 
 export type BrainImageReleaseRequest = {
@@ -25,6 +43,7 @@ export type BrainImageReleaseRequest = {
 
 export type BrainImageWorkerRequest =
   | BrainImageGenerateRequest
+  | BrainImageRefineFacesRequest
   | BrainImageReleaseRequest
 
 export type BrainImageWorkerResponse =
@@ -35,6 +54,8 @@ export type BrainImageWorkerResponse =
       blob: Blob
       durationMs: number
       model: string
+      /** `generate`: volti da rifinire; `refine-faces`: volti rifiniti. */
+      faceCount?: number
     }
   | { id: string; type: 'released' }
   | { id: string; type: 'error'; error: string }

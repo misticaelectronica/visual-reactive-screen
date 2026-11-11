@@ -10,6 +10,11 @@ const ALLOWED_MODEL_FILES = new Set([
   // dal disco, per poter tornare indietro senza toccare il codice.
   'pornmaster-sd15-onnx/text_encoder/model.onnx',
   'pornmaster-sd15-onnx/unet/model.onnx',
+  // Tutti i file SD sono locali: nessun download a runtime, anche senza rete.
+  'pornmaster-sd15-onnx/vae_decoder/model.onnx',
+  // Passata sui volti (PIANO-063).
+  'pornmaster-sd15-onnx/vae_encoder/model.onnx',
+  'pornmaster-sd15-onnx/face_detector/face_detection_yunet_2023mar.onnx',
   'realistic-vision-v6-onnx/text_encoder/model.onnx',
   'realistic-vision-v6-onnx/unet/model.onnx',
   'psicofantasma/repertoire.json',

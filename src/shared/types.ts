@@ -42,6 +42,7 @@ export type BrainRendererId =
   | 'fractal-spiral-degeneration'
   | 'deliquescence'
   | 'psicofantasma'
+  | 'cut-out'
 export type BrainRendererMode = 'manual' | 'rotation' | 'story-cycle'
 
 export const MORPHING_ALGORITHMS: MorphingAlgorithm[] = ['liquid', 'oniric', 'psy-hyp', '2001']
@@ -59,6 +60,7 @@ export const BRAIN_RENDERER_IDS: BrainRendererId[] = [
   'fractal-spiral-degeneration',
   'deliquescence',
   'psicofantasma',
+  'cut-out',
 ]
 export const BRAIN_RENDERER_MODES: BrainRendererMode[] = [
   'manual',
@@ -181,6 +183,11 @@ export interface AppSettings {
    */
   brainNegativePrompt: string
   /**
+   * Seconda passata sui volti (PIANO-063): img2img locale sui volti rilevati.
+   * Mai sull'interludio, spenta in `lowPowerMode`.
+   */
+  brainFaceDetailEnabled: boolean
+  /**
    * Colori che Brain manda alle luci: `frame` = colori dominanti
    * dell'immagine generata, a ogni fotogramma; `render` = colori del render a
    * schermo, aggiornati di continuo e veloci come il render; `sequence` =
@@ -281,6 +288,8 @@ export const IPC_CHANNELS = {
   outputClosed: 'fx:output-closed',
   vectorizeBrainImage: 'fx:vectorize-brain-image',
   readBrainConfigFile: 'fx:read-brain-config-file',
+  listAnimatedSvgs: 'fx:list-animated-svgs',
+  readAnimatedSvg: 'fx:read-animated-svg',
   writeBrainPhrasesFile: 'fx:write-brain-phrases-file',
   saveConsciousnessMemory: 'fx:save-consciousness-memory',
   updateConsciousnessState: 'fx:update-consciousness-state',
@@ -575,6 +584,9 @@ export interface OutputApi {
     options?: BrainVectorizationOptions,
   ) => Promise<BrainVectorizationResult>
   readBrainConfigFile: (fileName: BrainConfigFileName) => Promise<string>
+  /** SVG animati in `config/animated-svg/` (nodi animati di STORY CONSTELLATION). */
+  listAnimatedSvgs: () => Promise<string[]>
+  readAnimatedSvg: (fileName: string) => Promise<string>
   /** BrainPhrasesBaseStory di Sessione (disp. Capo Supremo 2026-09-18): il renderer possiede il cursore e compone il contenuto; scrive sempre e solo `brainPhrases.txt`. */
   writeBrainPhrasesFile: (content: string) => Promise<void>
   saveConsciousnessMemory: (

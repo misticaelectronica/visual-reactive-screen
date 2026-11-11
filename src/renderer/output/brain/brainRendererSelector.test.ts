@@ -796,6 +796,7 @@ describe('BrainRendererSelector — esclusione per regime (PIANO-040 §4/§17.1)
     'bauhaus-morph',
     'dream-segmentation',
     'psicofantasma',
+    'cut-out',
   ])
 
   it('in decompression/respiro-profondo compare soltanto la whitelist normativa con PsicoFantasma', () => {
@@ -1016,7 +1017,7 @@ describe('RESPIRO PROFONDO — dominanza DELIQUESCENCE (Item 5)', () => {
     expect(deliq / total).toBeGreaterThan(0.92)
     expect(deliq / total).toBeLessThan(0.98)
     // gli altri non sono esclusi: almeno uno del pool basso compare.
-    const others = ['vector-morph', 'material-morph', 'bauhaus-morph', 'dream-segmentation', 'filter-psiche', 'psicofantasma']
+    const others = ['vector-morph', 'material-morph', 'bauhaus-morph', 'dream-segmentation', 'filter-psiche', 'psicofantasma', 'cut-out']
     expect(others.some((id) => (counts.get(id) ?? 0) > 0)).toBe(true)
     // nessun renderer fuori dal pool basso.
     for (const id of counts.keys()) {

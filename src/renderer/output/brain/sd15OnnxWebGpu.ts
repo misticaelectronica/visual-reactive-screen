@@ -1,13 +1,33 @@
 import { chunkSd15Prompt, encodeSd15PromptChunks } from './sd15PromptEncoding'
 import { AutoTokenizer } from '@huggingface/transformers'
 import type { InferenceSession, Tensor } from 'onnxruntime-web'
-import type { ImageModelManifest } from '@shared/brain/imageModelManifest'
+import type { ImageModelFile, ImageModelManifest } from '@shared/brain/imageModelManifest'
 import { BRAIN_CONFIG } from '@shared/brain/brainConfig'
 import {
   classifierFreeGuidance,
   createSd15EulerSchedule,
   eulerStep,
 } from './sd15Scheduler'
+import {
+  buildFaceMask,
+  buildYuNetInput,
+  compositeFace,
+  decodeYuNetDetections,
+  DEFAULT_FACE_DETAIL_CONFIG,
+  img2imgStartIndex,
+  matchMeanColor,
+  planFaceCrop,
+  planFaceDetectionTiles,
+  resampleRegion,
+  rgbaToVaeInput,
+  selectFaces,
+  tileBoxToImage,
+  vaeOutputToRgba,
+  type FaceBox,
+  type FaceDetailConfig,
+  type RgbaImage,
+  type YuNetOutputs,
+} from './sd15FaceDetail'
 import {
   wrapGpuDeviceWithYield,
   type YieldableGpuDevice,
@@ -57,6 +77,11 @@ export type Sd15GenerateOptions = {
   /** Ramo non condizionato della guidance; ignorato a ramo singolo. */
   negativePrompt?: string
   guidanceScale?: number
+  /**
+   * Conta i volti da rifinire (PIANO-063). La passata vera è una richiesta
+   * separata (`refineFacesInImage`), regolata dallo scheduler termico.
+   */
+  faceDetail?: boolean
   signal?: AbortSignal
   onProgress?: (progress: Sd15BrowserProgress) => void
 }
@@ -67,6 +92,35 @@ type LoadedSessions = {
   textEncoder: InferenceSession
   unet: InferenceSession
   vaeDecoder: InferenceSession
+}
+
+/** Caricate al primo volto da rifinire, non all'avvio. */
+type FaceSessions = {
+  vaeEncoder: InferenceSession
+  detector: InferenceSession
+}
+
+type Sd15Schedule = ReturnType<typeof createSd15EulerSchedule>
+
+type DenoiseJob = {
+  latents: Float32Array
+  schedule: Sd15Schedule
+  embeddings: Tensor
+  batchSize: number
+  guidanceMode: Sd15GuidanceMode
+  guidanceScale: number
+  latentWidth: number
+  latentHeight: number
+  signal?: AbortSignal
+  onStep?: (stepIndex: number) => void
+}
+
+type FaceRefineJob = Pick<
+  DenoiseJob,
+  'embeddings' | 'batchSize' | 'guidanceMode' | 'guidanceScale' | 'signal'
+> & {
+  seed: number
+  onProgress?: (progress: Sd15BrowserProgress) => void
 }
 
 export function createClassifierFreePromptBatch(prompt: string): ['', string] {
@@ -345,67 +399,44 @@ function coverCrop(
   return { sx: 0, sy: (sourceHeight - sh) / 2, sw: sourceWidth, sh }
 }
 
-async function tensorToPngBlob(
-  tensor: Tensor,
-  targetWidth: number,
-  targetHeight: number,
-): Promise<Blob> {
-  const [, channels, height, width] = tensor.dims.map(Number)
-  if (channels !== 3 || !height || !width) {
-    throw new Error(`Output VAE inatteso: ${tensor.dims.join('×')}`)
-  }
-  const source = floatData(tensor)
-  const pixels = new Uint8ClampedArray(width * height * 4)
-  let outputIndex = 0
-  for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      for (let channel = 0; channel < 3; channel += 1) {
-        const value = source[channel * height * width + y * width + x]
-        pixels[outputIndex] = Math.round(Math.max(0, Math.min(1, value / 2 + 0.5)) * 255)
-        outputIndex += 1
-      }
-      pixels[outputIndex] = 255
-      outputIndex += 1
-    }
-  }
-  const crop = coverCrop(width, height, targetWidth, targetHeight)
+type Canvas2d = {
+  canvas: OffscreenCanvas | HTMLCanvasElement
+  context: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D
+}
+
+function createCanvas2d(width: number, height: number): Canvas2d {
   if (typeof OffscreenCanvas !== 'undefined') {
-    const sourceCanvas = new OffscreenCanvas(width, height)
-    const sourceContext = sourceCanvas.getContext('2d')
-    if (!sourceContext) throw new Error('Canvas 2D non disponibile')
-    sourceContext.putImageData(new ImageData(pixels, width, height), 0, 0)
-    const outputCanvas = new OffscreenCanvas(targetWidth, targetHeight)
-    const outputContext = outputCanvas.getContext('2d')
-    if (!outputContext) throw new Error('Canvas 2D non disponibile')
-    outputContext.drawImage(
-      sourceCanvas,
-      crop.sx,
-      crop.sy,
-      crop.sw,
-      crop.sh,
-      0,
-      0,
-      targetWidth,
-      targetHeight,
-    )
-    return outputCanvas.convertToBlob({ type: 'image/png' })
+    const canvas = new OffscreenCanvas(width, height)
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Canvas 2D non disponibile')
+    return { canvas, context }
   }
   if (typeof document === 'undefined') {
     throw new Error('OffscreenCanvas non disponibile nel worker immagini')
   }
-  const sourceCanvas = document.createElement('canvas')
-  sourceCanvas.width = width
-  sourceCanvas.height = height
-  const sourceContext = sourceCanvas.getContext('2d')
-  if (!sourceContext) throw new Error('Canvas 2D non disponibile')
-  sourceContext.putImageData(new ImageData(pixels, width, height), 0, 0)
-  const outputCanvas = document.createElement('canvas')
-  outputCanvas.width = targetWidth
-  outputCanvas.height = targetHeight
-  const outputContext = outputCanvas.getContext('2d')
-  if (!outputContext) throw new Error('Canvas 2D non disponibile')
-  outputContext.drawImage(
-    sourceCanvas,
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Canvas 2D non disponibile')
+  return { canvas, context }
+}
+
+/** Pixel del VAE alla geometria d'uscita (ritaglio «cover» e scala). */
+function vaePixelsToImage(
+  source: Float32Array,
+  width: number,
+  height: number,
+  targetWidth: number,
+  targetHeight: number,
+): RgbaImage {
+  const pixels = vaeOutputToRgba(source, width, height)
+  const crop = coverCrop(width, height, targetWidth, targetHeight)
+  const sourceCanvas = createCanvas2d(width, height)
+  sourceCanvas.context.putImageData(new ImageData(new Uint8ClampedArray(pixels.data), width, height), 0, 0)
+  const output = createCanvas2d(targetWidth, targetHeight)
+  output.context.drawImage(
+    sourceCanvas.canvas,
     crop.sx,
     crop.sy,
     crop.sw,
@@ -415,8 +446,28 @@ async function tensorToPngBlob(
     targetWidth,
     targetHeight,
   )
+  const imageData = output.context.getImageData(0, 0, targetWidth, targetHeight)
+  return { width: targetWidth, height: targetHeight, data: imageData.data }
+}
+
+async function blobToImage(blob: Blob): Promise<RgbaImage> {
+  const bitmap = await createImageBitmap(blob)
+  try {
+    const { context } = createCanvas2d(bitmap.width, bitmap.height)
+    context.drawImage(bitmap, 0, 0)
+    const imageData = context.getImageData(0, 0, bitmap.width, bitmap.height)
+    return { width: bitmap.width, height: bitmap.height, data: imageData.data }
+  } finally {
+    bitmap.close()
+  }
+}
+
+async function rgbaToPngBlob(image: RgbaImage): Promise<Blob> {
+  const { canvas, context } = createCanvas2d(image.width, image.height)
+  context.putImageData(new ImageData(new Uint8ClampedArray(image.data), image.width, image.height), 0, 0)
+  if ('convertToBlob' in canvas) return canvas.convertToBlob({ type: 'image/png' })
   return new Promise((resolve, reject) => {
-    outputCanvas.toBlob(
+    canvas.toBlob(
       (blob) => blob ? resolve(blob) : reject(new Error('Codifica PNG fallita')),
       'image/png',
     )
@@ -428,6 +479,9 @@ export class Sd15OnnxWebGpuRuntime {
   private sessions: LoadedSessions | null = null
   private tokenizer: Awaited<ReturnType<typeof AutoTokenizer.from_pretrained>> | null = null
   private loadPromise: Promise<void> | null = null
+  private webGpuSessionOptions: InferenceSession.SessionOptions | null = null
+  private faceSessions: FaceSessions | null = null
+  private faceLoadPromise: Promise<void> | null = null
 
   constructor(
     readonly manifest: ImageModelManifest,
@@ -490,31 +544,9 @@ export class Sd15OnnxWebGpuRuntime {
         },
       },
     }
-    const fileByComponent = new Map(
-      this.manifest.files.map((file) => [file.component, file]),
-    )
-    const loadSession = async (
-      component: 'text_encoder' | 'unet' | 'vae_decoder',
-    ): Promise<InferenceSession> => {
-      const file = fileByComponent.get(component)
-      if (!file) throw new Error(`Manifest privo del componente ${component}`)
-      const url = file.url ?? joinUrl(this.artifactBaseUrl, file.path)
-      const downloaded = await fetchSd15ModelFile(url, (loaded, total) => {
-        onProgress?.({
-          phase: 'download',
-          message: `${component}: ${Math.round(loaded / 1_048_576)} MB`,
-          pct: total ? Math.round((loaded / total) * 100) : undefined,
-          component,
-        })
-      })
-      onProgress?.({
-        phase: 'caricamento',
-        message: `Creazione sessione ${component}`,
-        component,
-        source: downloaded.source,
-      })
-      return this.ort!.InferenceSession.create(downloaded.data, sessionOptions)
-    }
+    this.webGpuSessionOptions = sessionOptions
+    const loadSession = (component: 'text_encoder' | 'unet' | 'vae_decoder') =>
+      this.createComponentSession(component, sessionOptions, onProgress)
 
     const textEncoder = await loadSession('text_encoder')
     const unet = await loadSession('unet')
@@ -531,17 +563,65 @@ export class Sd15OnnxWebGpuRuntime {
     })
   }
 
-  async generate(options: Sd15GenerateOptions): Promise<Blob> {
-    const { prompt, seed, signal, onProgress } = options
-    if (!prompt.trim()) throw new Error('Il prompt è vuoto')
-    await this.load(onProgress)
-    ensureSd15NotAborted(signal)
-    const ort = this.ort!
-    const sessions = this.sessions!
-    const tokenizer = this.tokenizer!
+  private async createComponentSession(
+    component: ImageModelFile['component'],
+    sessionOptions: InferenceSession.SessionOptions,
+    onProgress?: (progress: Sd15BrowserProgress) => void,
+  ): Promise<InferenceSession> {
+    const file = this.manifest.files.find((candidate) => candidate.component === component)
+    if (!file) throw new Error(`Manifest privo del componente ${component}`)
+    const url = file.url ?? joinUrl(this.artifactBaseUrl, file.path)
+    const downloaded = await fetchSd15ModelFile(url, (loaded, total) => {
+      onProgress?.({
+        phase: 'download',
+        message: `${component}: ${Math.round(loaded / 1_048_576)} MB`,
+        pct: total ? Math.round((loaded / total) * 100) : undefined,
+        component,
+      })
+    })
+    onProgress?.({
+      phase: 'caricamento',
+      message: `Creazione sessione ${component}`,
+      component,
+      source: downloaded.source,
+    })
+    return this.ort!.InferenceSession.create(downloaded.data, sessionOptions)
+  }
 
-    const guidanceMode = options.guidanceMode ?? BRAIN_CONFIG.imageGuidanceMode
-    const batchSize = guidanceMode === 'cfg-batch' ? 2 : 1
+  private loadFaceSessions(onProgress?: (progress: Sd15BrowserProgress) => void): Promise<void> {
+    if (this.faceSessions) return Promise.resolve()
+    this.faceLoadPromise ??= (async () => {
+      const vaeEncoder = await this.createComponentSession(
+        'vae_encoder',
+        this.webGpuSessionOptions!,
+        onProgress,
+      )
+      // YuNet è minuscolo: su WASM non occupa la GPU dell'UNet.
+      const detector = await this.createComponentSession(
+        'face_detector',
+        { executionProviders: ['wasm'], graphOptimizationLevel: 'all' },
+        onProgress,
+      )
+      this.faceSessions = { vaeEncoder, detector }
+    })().catch((error) => {
+      this.faceLoadPromise = null
+      throw error
+    })
+    return this.faceLoadPromise
+  }
+
+  async generate(options: Sd15GenerateOptions): Promise<Blob> {
+    return (await this.generateWithFaceCount(options)).blob
+  }
+
+  private async encodePrompt(
+    prompt: string,
+    negativePromptText: string | undefined,
+    batchSize: number,
+    signal?: AbortSignal,
+    onProgress?: (progress: Sd15BrowserProgress) => void,
+  ): Promise<Tensor> {
+    const tokenizer = this.tokenizer!
     const tokenize = (text: string): number[] => {
       const encoded = tokenizer(text, {
         padding: false,
@@ -558,17 +638,33 @@ export class Sd15OnnxWebGpuRuntime {
     }
     const ids = tokenize(prompt)
     const chunks = chunkSd15Prompt(ids)
-    const negativePrompt = batchSize === 2 ? options.negativePrompt?.trim() ?? '' : ''
+    const negativePrompt = batchSize === 2 ? negativePromptText?.trim() ?? '' : ''
     const negativeIds = negativePrompt ? tokenize(negativePrompt) : []
     const negativeChunks = negativeIds.length > 0 ? chunkSd15Prompt(negativeIds) : []
     const encodingStart = performance.now()
     const embeddings = await encodeSd15PromptChunks(
-      ort, sessions.textEncoder, chunks, batchSize === 2, signal, negativeChunks,
+      this.ort!, this.sessions!.textEncoder, chunks, batchSize === 2, signal, negativeChunks,
     )
     onProgress?.({
       phase: 'generazione',
       message: `Contesto CLIP completo: ${ids.length} token, ${chunks.length} blocchi, negative ${negativeIds.length} token, ${Math.round(performance.now() - encodingStart)} ms; nessun taglio`,
     })
+    return embeddings
+  }
+
+  async generateWithFaceCount(
+    options: Sd15GenerateOptions,
+  ): Promise<{ blob: Blob; faceCount: number }> {
+    const { prompt, seed, signal, onProgress } = options
+    if (!prompt.trim()) throw new Error('Il prompt è vuoto')
+    await this.load(onProgress)
+    ensureSd15NotAborted(signal)
+
+    const guidanceMode = options.guidanceMode ?? BRAIN_CONFIG.imageGuidanceMode
+    const batchSize = guidanceMode === 'cfg-batch' ? 2 : 1
+    const embeddings = await this.encodePrompt(
+      prompt, options.negativePrompt, batchSize, signal, onProgress,
+    )
     const guidanceScale = options.guidanceScale ?? this.manifest.guidanceScale
 
     try {
@@ -601,8 +697,6 @@ export class Sd15OnnxWebGpuRuntime {
       }
       const schedule = createSd15EulerSchedule(steps)
       const latentCount = LATENT_CHANNELS * latentWidth * latentHeight
-      let latents = seededNormal(latentCount, seed, schedule[0].sigma)
-      const scaled = new Float32Array(latentCount * batchSize)
       const startedAt = performance.now()
 
       onProgress?.({
@@ -614,93 +708,332 @@ export class Sd15OnnxWebGpuRuntime {
         pct: 0,
       })
 
-      for (let stepIndex = 0; stepIndex < schedule.length; stepIndex += 1) {
-        ensureSd15NotAborted(signal)
-        const step = schedule[stepIndex]
-        const divisor = Math.sqrt(step.sigma ** 2 + 1)
-        for (let index = 0; index < latentCount; index += 1) {
-          const value = latents[index] / divisor
-          for (let batchIndex = 0; batchIndex < batchSize; batchIndex += 1) {
-            scaled[batchIndex * latentCount + index] = value
-          }
-        }
-        const sampleTensor = new ort.Tensor(
-          'float16',
-          toFloat16Data(scaled),
-          [batchSize, LATENT_CHANNELS, latentHeight, latentWidth],
-        )
-        const timestepTensor = new ort.Tensor(
-          'float16',
-          toFloat16Data(new Float32Array([step.timestep])),
-          [],
-        )
-        let output: Record<string, Tensor> | null = null
-        try {
-          output = await sessions.unet.run({
-            sample: sampleTensor,
-            timestep: timestepTensor,
-            encoder_hidden_states: embeddings,
-          })
-          const prediction = output.out_sample ?? Object.values(output)[0]
-          if (!prediction) throw new Error('UNet non ha prodotto la predizione')
-          const predictionData = floatData(prediction)
-          const guided = guidanceMode === 'single-conditional'
-            ? predictionData
-            : classifierFreeGuidance(
-              predictionData,
-              guidanceScale,
-            )
-          latents = eulerStep(latents, guided, step.sigma, step.nextSigma)
-        } finally {
-          sampleTensor.dispose()
-          timestepTensor.dispose()
-          if (output) disposeOutputTensors(output)
-        }
-        onProgress?.({
+      const latents = await this.denoise({
+        latents: seededNormal(latentCount, seed, schedule[0].sigma),
+        schedule,
+        embeddings,
+        batchSize,
+        guidanceMode,
+        guidanceScale,
+        latentWidth,
+        latentHeight,
+        signal,
+        onStep: (stepIndex) => onProgress?.({
           phase: 'generazione',
           message: `Denoising ${stepIndex + 1}/${schedule.length}`,
           pct: Math.round(((stepIndex + 1) / schedule.length) * 90),
-        })
-        if (BRAIN_CONFIG.gpuYieldBetweenSubmits) {
-          await macrotaskYield(BRAIN_CONFIG.gpuYieldMs)
-        }
-      }
+        }),
+      })
       ensureSd15NotAborted(signal)
-      const scaledLatents = Float32Array.from(
-        latents,
-        (value) => value / VAE_SCALE,
-      )
-      const latentTensor = new ort.Tensor(
-        'float32',
-        scaledLatents,
-        [1, LATENT_CHANNELS, latentHeight, latentWidth],
-      )
-      let vaeOutput: Record<string, Tensor> | null = null
-      try {
-        vaeOutput = await sessions.vaeDecoder.run({
-          latent_sample: latentTensor,
-        })
-        const image = vaeOutput.sample ?? Object.values(vaeOutput)[0]
-        if (!image) throw new Error('VAE decoder non ha prodotto l’immagine')
-        const blob = await tensorToPngBlob(image, width, height)
-        onProgress?.({
-          phase: 'completato',
-          message: `Immagine completata in ${Math.round(performance.now() - startedAt)} ms`,
-          pct: 100,
-        })
-        return blob
-      } finally {
-        latentTensor.dispose()
-        if (vaeOutput) disposeOutputTensors(vaeOutput)
-      }
+      const decoded = await this.decodeLatents(latents, latentWidth, latentHeight)
+      const image = vaePixelsToImage(decoded.data, decoded.width, decoded.height, width, height)
+      const blob = await rgbaToPngBlob(image)
+      onProgress?.({
+        phase: 'completato',
+        message: `Immagine completata in ${Math.round(performance.now() - startedAt)} ms`,
+        pct: 100,
+      })
+      const faceCount = options.faceDetail ? await this.countFaces(image, onProgress) : 0
+      return { blob, faceCount }
     } finally {
       embeddings.dispose()
     }
   }
 
+  private async denoise(job: DenoiseJob): Promise<Float32Array> {
+    const ort = this.ort!
+    const sessions = this.sessions!
+    const latentCount = LATENT_CHANNELS * job.latentWidth * job.latentHeight
+    const scaled = new Float32Array(latentCount * job.batchSize)
+    let latents = job.latents
+    for (let stepIndex = 0; stepIndex < job.schedule.length; stepIndex += 1) {
+      ensureSd15NotAborted(job.signal)
+      const step = job.schedule[stepIndex]
+      const divisor = Math.sqrt(step.sigma ** 2 + 1)
+      for (let index = 0; index < latentCount; index += 1) {
+        const value = latents[index] / divisor
+        for (let batchIndex = 0; batchIndex < job.batchSize; batchIndex += 1) {
+          scaled[batchIndex * latentCount + index] = value
+        }
+      }
+      const sampleTensor = new ort.Tensor(
+        'float16',
+        toFloat16Data(scaled),
+        [job.batchSize, LATENT_CHANNELS, job.latentHeight, job.latentWidth],
+      )
+      const timestepTensor = new ort.Tensor(
+        'float16',
+        toFloat16Data(new Float32Array([step.timestep])),
+        [],
+      )
+      let output: Record<string, Tensor> | null = null
+      try {
+        output = await sessions.unet.run({
+          sample: sampleTensor,
+          timestep: timestepTensor,
+          encoder_hidden_states: job.embeddings,
+        })
+        const prediction = output.out_sample ?? Object.values(output)[0]
+        if (!prediction) throw new Error('UNet non ha prodotto la predizione')
+        const predictionData = floatData(prediction)
+        const guided = job.guidanceMode === 'single-conditional'
+          ? predictionData
+          : classifierFreeGuidance(predictionData, job.guidanceScale)
+        latents = eulerStep(latents, guided, step.sigma, step.nextSigma)
+      } finally {
+        sampleTensor.dispose()
+        timestepTensor.dispose()
+        if (output) disposeOutputTensors(output)
+      }
+      job.onStep?.(stepIndex)
+      if (BRAIN_CONFIG.gpuYieldBetweenSubmits) {
+        await macrotaskYield(BRAIN_CONFIG.gpuYieldMs)
+      }
+    }
+    return latents
+  }
+
+  private async decodeLatents(
+    latents: Float32Array,
+    latentWidth: number,
+    latentHeight: number,
+  ): Promise<{ data: Float32Array; width: number; height: number }> {
+    const ort = this.ort!
+    const latentTensor = new ort.Tensor(
+      'float32',
+      Float32Array.from(latents, (value) => value / VAE_SCALE),
+      [1, LATENT_CHANNELS, latentHeight, latentWidth],
+    )
+    let vaeOutput: Record<string, Tensor> | null = null
+    try {
+      vaeOutput = await this.sessions!.vaeDecoder.run({ latent_sample: latentTensor })
+      const image = vaeOutput.sample ?? Object.values(vaeOutput)[0]
+      if (!image) throw new Error('VAE decoder non ha prodotto l’immagine')
+      const [, channels, height, width] = image.dims.map(Number)
+      if (channels !== 3 || !height || !width) {
+        throw new Error(`Output VAE inatteso: ${image.dims.join('×')}`)
+      }
+      return { data: new Float32Array(floatData(image)), width, height }
+    } finally {
+      latentTensor.dispose()
+      if (vaeOutput) disposeOutputTensors(vaeOutput)
+    }
+  }
+
+  /**
+   * Seconda passata sui volti (PIANO-063). Un errore della passata non perde
+   * l'immagine: torna l'originale e il motivo finisce nel log.
+   */
+  /** Solo rilevamento (WASM, frazioni di secondo): nessuna inferenza GPU. */
+  private async countFaces(
+    image: RgbaImage,
+    onProgress?: (progress: Sd15BrowserProgress) => void,
+  ): Promise<number> {
+    try {
+      await this.loadFaceSessions(onProgress)
+      const detectStart = performance.now()
+      const faces = await this.detectFaces(image, DEFAULT_FACE_DETAIL_CONFIG)
+      onProgress?.({
+        phase: 'completato',
+        component: 'face-count',
+        message: faces.length > 0
+          ? `Volti da rifinire: ${faces.length}; passata affidata allo scheduler; rilevamento ${Math.round(performance.now() - detectStart)} ms`
+          : `Nessun volto da rifinire; rilevamento ${Math.round(performance.now() - detectStart)} ms`,
+      })
+      return faces.length
+    } catch (error) {
+      onProgress?.({
+        phase: 'completato',
+        component: 'face-detail-error',
+        message: `Rilevamento volti saltato: ${error instanceof Error ? error.message : String(error)}`,
+      })
+      return 0
+    }
+  }
+
+  /**
+   * Seconda inferenza della passata sui volti: riceve l'immagine già
+   * generata e la restituisce con i volti rifiniti (o invariata).
+   */
+  async refineFacesInImage(options: {
+    blob: Blob
+    prompt: string
+    negativePrompt?: string
+    seed: number
+    guidanceScale?: number
+    signal?: AbortSignal
+    onProgress?: (progress: Sd15BrowserProgress) => void
+  }): Promise<{ blob: Blob; refinedFaces: number }> {
+    const { signal, onProgress } = options
+    await this.load(onProgress)
+    ensureSd15NotAborted(signal)
+    const image = await blobToImage(options.blob)
+    const embeddings = await this.encodePrompt(
+      options.prompt, options.negativePrompt, 2, signal, onProgress,
+    )
+    try {
+      const result = await this.refineFaces(image, {
+        embeddings,
+        batchSize: 2,
+        guidanceMode: 'cfg-batch',
+        guidanceScale: options.guidanceScale ?? this.manifest.guidanceScale,
+        seed: options.seed,
+        signal,
+        onProgress,
+      })
+      if (result.refinedFaces === 0) return { blob: options.blob, refinedFaces: 0 }
+      return { blob: await rgbaToPngBlob(result.image), refinedFaces: result.refinedFaces }
+    } finally {
+      embeddings.dispose()
+    }
+  }
+
+  private async refineFaces(
+    image: RgbaImage,
+    job: FaceRefineJob,
+  ): Promise<{ image: RgbaImage; refinedFaces: number }> {
+    const config = DEFAULT_FACE_DETAIL_CONFIG
+    const { signal, onProgress } = job
+    try {
+      await this.loadFaceSessions(onProgress)
+      ensureSd15NotAborted(signal)
+      const detectStart = performance.now()
+      const faces = await this.detectFaces(image, config)
+      const detectMs = Math.round(performance.now() - detectStart)
+      onProgress?.({
+        phase: 'generazione',
+        component: 'face-detect',
+        message: faces.length > 0
+          ? `Volti da rifinire: ${faces.map((face) =>
+            `${Math.round(face.width)}×${Math.round(face.height)} (${face.score.toFixed(2)})`).join(', ')}; rilevamento ${detectMs} ms`
+          : `Nessun volto da rifinire; rilevamento ${detectMs} ms`,
+      })
+      let current = image
+      let refinedFaces = 0
+      for (const [index, face] of faces.entries()) {
+        ensureSd15NotAborted(signal)
+        const faceStart = performance.now()
+        current = await this.refineFace(current, face, index, job, config)
+        refinedFaces += 1
+        onProgress?.({
+          phase: 'generazione',
+          component: `face-refine-${index + 1}`,
+          message: `Volto ${index + 1}/${faces.length} rifinito in ${Math.round(performance.now() - faceStart)} ms`,
+        })
+      }
+      return { image: current, refinedFaces }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') throw error
+      onProgress?.({
+        phase: 'generazione',
+        component: 'face-detail-error',
+        message: `Passata sui volti saltata: ${error instanceof Error ? error.message : String(error)}`,
+      })
+      return { image, refinedFaces: 0 }
+    }
+  }
+
+  private async detectFaces(image: RgbaImage, config: FaceDetailConfig): Promise<FaceBox[]> {
+    const ort = this.ort!
+    const detector = this.faceSessions!.detector
+    const input = config.detectorInputSize
+    const boxes: FaceBox[] = []
+    for (const tile of planFaceDetectionTiles(image.width, image.height, config)) {
+      const tensor = new ort.Tensor(
+        'float32',
+        buildYuNetInput(image, tile, input),
+        [1, 3, input, input],
+      )
+      let outputs: Record<string, Tensor> | null = null
+      try {
+        outputs = await detector.run({ [detector.inputNames[0]]: tensor })
+        const decoded = decodeYuNetDetections(
+          outputs as unknown as YuNetOutputs,
+          input,
+          config.scoreThreshold,
+        )
+        for (const box of decoded) boxes.push(tileBoxToImage(box, tile))
+      } finally {
+        tensor.dispose()
+        if (outputs) disposeOutputTensors(outputs)
+      }
+    }
+    return selectFaces(boxes, image.width, image.height, config)
+  }
+
+  private async refineFace(
+    image: RgbaImage,
+    face: FaceBox,
+    index: number,
+    job: FaceRefineJob,
+    config: FaceDetailConfig,
+  ): Promise<RgbaImage> {
+    const ort = this.ort!
+    const crop = planFaceCrop(face, image.width, image.height, config.contextScale)
+    const region = { x: crop.x, y: crop.y, width: crop.size, height: crop.size }
+    const size = config.refineSize
+    const latentSide = size / 8
+    const original = resampleRegion(image, region, crop.size, crop.size)
+    const sample = new ort.Tensor(
+      'float32',
+      rgbaToVaeInput(resampleRegion(image, region, size, size)),
+      [1, 3, size, size],
+    )
+    let encoded: Record<string, Tensor> | null = null
+    let initial: Float32Array
+    try {
+      encoded = await this.faceSessions!.vaeEncoder.run({ sample })
+      const latent = encoded.latent_sample ?? Object.values(encoded)[0]
+      if (!latent) throw new Error('VAE encoder non ha prodotto il latente')
+      initial = Float32Array.from(floatData(latent), (value) => value * VAE_SCALE)
+    } finally {
+      sample.dispose()
+      if (encoded) disposeOutputTensors(encoded)
+    }
+    const schedule = createSd15EulerSchedule(config.refineTotalSteps)
+      .slice(img2imgStartIndex(config.refineTotalSteps, config.refineStrength))
+    const latents = seededNormal(
+      initial.length,
+      (job.seed + 7_919 * (index + 1)) >>> 0,
+      schedule[0].sigma,
+    )
+    for (let position = 0; position < latents.length; position += 1) {
+      latents[position] += initial[position]
+    }
+    const refinedLatents = await this.denoise({
+      latents,
+      schedule,
+      embeddings: job.embeddings,
+      batchSize: job.batchSize,
+      guidanceMode: job.guidanceMode,
+      guidanceScale: job.guidanceScale,
+      latentWidth: latentSide,
+      latentHeight: latentSide,
+      signal: job.signal,
+    })
+    const decoded = await this.decodeLatents(refinedLatents, latentSide, latentSide)
+    const refined = vaeOutputToRgba(decoded.data, decoded.width, decoded.height)
+    const fitted = resampleRegion(
+      refined,
+      { x: 0, y: 0, width: refined.width, height: refined.height },
+      crop.size,
+      crop.size,
+    )
+    return compositeFace(
+      image,
+      crop,
+      matchMeanColor(fitted, original),
+      buildFaceMask(crop, face, config),
+    )
+  }
+
   async release(): Promise<void> {
     const sessions = this.sessions
+    const faceSessions = this.faceSessions
     this.sessions = null
+    this.faceSessions = null
+    this.faceLoadPromise = null
+    this.webGpuSessionOptions = null
     this.loadPromise = null
     this.tokenizer = null
     this.ort = null
@@ -708,6 +1041,8 @@ export class Sd15OnnxWebGpuRuntime {
       sessions?.textEncoder.release(),
       sessions?.unet.release(),
       sessions?.vaeDecoder.release(),
+      faceSessions?.vaeEncoder.release(),
+      faceSessions?.detector.release(),
     ])
   }
 }

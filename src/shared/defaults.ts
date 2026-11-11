@@ -64,6 +64,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   childSafetyNegativePromptEnabled: true,
   brainImageQuality: 'low',
   brainNegativePrompt: DEFAULT_BRAIN_NEGATIVE_PROMPT,
+  brainFaceDetailEnabled: true,
   dmxBrainColorSource: 'frame',
   dmxSaturation: 0.8,
   dmxEnabled: false,

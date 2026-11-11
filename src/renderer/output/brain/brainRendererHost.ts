@@ -147,6 +147,44 @@ const PRESSURE_GLITCH_TINTS_DARK = [
   'rgba(30,19,11,0.52)',
 ] as const
 
+// Glitch "tipo Max Headroom" nel Varco (richiesta del Capo Supremo
+// 2026-11-10: "i glitch tipo max headroom, introducili e mettili nei glitch
+// sulle storie"). Non è un meccanismo nuovo: vive dentro lo stesso inviluppo
+// del Varco (stesso armo, stessa opacità, stessi moltiplicatori di regime),
+// ne cambia solo la grammatica. Tre ingredienti del linguaggio Max Headroom:
+//   - STUTTER: bande orizzontali del fotogramma congelato strappate di lato,
+//     ridisegnate a scatti (passo fisso) e tenute ferme fra uno scatto e
+//     l'altro — il "fotogramma che si ripete", non un tremolio continuo;
+//   - frangia RGB ciano/magenta ai lati di ogni banda strappata;
+//   - scanline statiche e strisce a righe al neon (le linee colorate dello
+//     sfondo Max Headroom) al posto delle strisce a tinta piatta.
+// Check Camera: solo bande locali, mai il quadro intero. Check Silenzio:
+// come tutto il Varco nasce da pressione GPU/moto di coscienza, mai
+// dall'audio. Check Costo: un solo drawImage del fotogramma all'armo, poi al
+// massimo 5 bande (3 in low power) a 12 fps (8 in low power), e solo mentre
+// il Varco è visibile.
+// Collaudo del Capo Supremo 2026-11-11: «si vede poco». Causa: il glitch
+// seguiva l'inviluppo del flash (~250 ms, coperto in gran parte dal flash
+// bianco). Ora, chiuso il flash, il glitch resta pieno per
+// `HEADROOM_TAIL_HOLD_MS` e poi cala in `HEADROOM_TAIL_DECAY_MS`; bande più
+// numerose, più alte e più spostate, scanline più marcate.
+const HEADROOM_SNAPSHOT_MAX_WIDTH = 480
+const HEADROOM_TEAR_BANDS = 8
+const HEADROOM_TEAR_BANDS_LOW_POWER = 4
+const HEADROOM_STEP_MS = 1_000 / 12
+const HEADROOM_STEP_MS_LOW_POWER = 1_000 / 8
+// Spostamento massimo di una banda, in frazione della larghezza.
+const HEADROOM_TEAR_MAX_SHIFT = 0.22
+const HEADROOM_BAND_HEIGHT_RANGE = [0.04, 0.14] as const
+const HEADROOM_FRINGE_PX = 6
+const HEADROOM_FRINGE_ALPHA = 0.85
+const HEADROOM_TEAR_PEAK_OPACITY = 1
+const HEADROOM_SCANLINE_PEAK_OPACITY = 0.8
+const HEADROOM_TAIL_HOLD_MS = 450
+const HEADROOM_TAIL_DECAY_MS = 350
+const HEADROOM_NEON_LINES =
+  'repeating-linear-gradient(90deg, rgba(255,255,255,0.38) 0 2px, rgba(0,0,0,0) 2px 9px)'
+
 function glitchTintFor(regime: BrainBioRegime | undefined, index: number): string {
   const set = isLowPhaseRegime(regime) ? PRESSURE_GLITCH_TINTS_DARK : PRESSURE_GLITCH_TINTS
   return set[index % set.length]
@@ -344,8 +382,118 @@ export function createBrainRendererHost(
         height: `${height.toFixed(1)}%`,
         transform: `translateX(${offset.toFixed(1)}px)`,
         backgroundColor: glitchTintFor(getBioRegime?.(), index),
+        backgroundImage: HEADROOM_NEON_LINES,
       })
     })
+    armHeadroomTear()
+  }
+
+  // --- Max Headroom: scanline + stutter del fotogramma congelato ---------
+  let headroomScanlines: HTMLDivElement | null = null
+  let headroomCanvas: HTMLCanvasElement | null = null
+  let headroomSnapshot: HTMLCanvasElement | null = null
+  let headroomLastStep = -1
+  const ensureHeadroomScanlines = (): HTMLDivElement => {
+    if (!headroomScanlines) {
+      headroomScanlines = document.createElement('div')
+      headroomScanlines.dataset.brainPressureScanlines = 'true'
+      Object.assign(headroomScanlines.style, {
+        position: 'absolute',
+        inset: '0',
+        opacity: '0',
+        pointerEvents: 'none',
+        backgroundImage:
+          'repeating-linear-gradient(0deg, rgba(0,0,0,0.7) 0 2px, rgba(0,0,0,0) 2px 4px)',
+        mixBlendMode: 'multiply',
+        zIndex: '3',
+      })
+      root.appendChild(headroomScanlines)
+    }
+    return headroomScanlines
+  }
+  // Fotografa il canvas più grande del renderer attivo, che durante il
+  // Varco è fermo. Se non ce n'è uno leggibile (WebGL senza buffer
+  // preservato, renderer solo SVG) restano scanline e strisce al neon.
+  const armHeadroomTear = (): void => {
+    ensureHeadroomScanlines()
+    headroomLastStep = -1
+    headroomSnapshot = null
+    let source: HTMLCanvasElement | null = null
+    active.root.querySelectorAll('canvas').forEach((candidate) => {
+      if (candidate.width * candidate.height > (source ? source.width * source.height : 0)) {
+        source = candidate
+      }
+    })
+    const sourceCanvas = source as HTMLCanvasElement | null
+    if (!sourceCanvas || sourceCanvas.width === 0 || sourceCanvas.height === 0) return
+    const scale = Math.min(1, HEADROOM_SNAPSHOT_MAX_WIDTH / sourceCanvas.width)
+    const width = Math.max(1, Math.round(sourceCanvas.width * scale))
+    const height = Math.max(1, Math.round(sourceCanvas.height * scale))
+    const snapshot = document.createElement('canvas')
+    snapshot.width = width
+    snapshot.height = height
+    const snapshotContext = snapshot.getContext('2d')
+    if (!snapshotContext) return
+    try {
+      snapshotContext.drawImage(sourceCanvas, 0, 0, width, height)
+    } catch {
+      return
+    }
+    headroomSnapshot = snapshot
+    if (!headroomCanvas) {
+      headroomCanvas = document.createElement('canvas')
+      headroomCanvas.dataset.brainPressureHeadroom = 'true'
+      Object.assign(headroomCanvas.style, {
+        position: 'absolute',
+        inset: '0',
+        width: '100%',
+        height: '100%',
+        opacity: '0',
+        pointerEvents: 'none',
+        zIndex: '3',
+      })
+      root.appendChild(headroomCanvas)
+    }
+    headroomCanvas.width = width
+    headroomCanvas.height = height
+  }
+  // Ridisegna le bande strappate solo al cambio di scatto: fra uno scatto e
+  // l'altro il canvas resta identico (il fotogramma "che si ripete").
+  const drawHeadroomTear = (
+    elapsedMs: number,
+    lowPower: boolean,
+    regime: BrainBioRegime | undefined,
+  ): void => {
+    if (!headroomCanvas || !headroomSnapshot) return
+    const step = Math.floor(elapsedMs / (lowPower ? HEADROOM_STEP_MS_LOW_POWER : HEADROOM_STEP_MS))
+    if (step === headroomLastStep) return
+    headroomLastStep = step
+    const context = headroomCanvas.getContext('2d')
+    if (!context) return
+    const { width, height } = headroomCanvas
+    context.clearRect(0, 0, width, height)
+    const bands = lowPower ? HEADROOM_TEAR_BANDS_LOW_POWER : HEADROOM_TEAR_BANDS
+    for (let index = 0; index < bands; index += 1) {
+      const [minBand, maxBand] = HEADROOM_BAND_HEIGHT_RANGE
+      const bandHeight = Math.max(2, Math.round(height * (minBand + Math.random() * (maxBand - minBand))))
+      const y = Math.round(Math.random() * (height - bandHeight))
+      const shift = Math.round((Math.random() - 0.5) * 2 * width * HEADROOM_TEAR_MAX_SHIFT)
+      context.globalCompositeOperation = 'source-over'
+      context.globalAlpha = 1
+      context.drawImage(headroomSnapshot, 0, y, width, bandHeight, shift, y, width, bandHeight)
+      context.globalCompositeOperation = 'screen'
+      context.globalAlpha = HEADROOM_FRINGE_ALPHA
+      context.fillStyle = glitchTintFor(regime, 0)
+      context.fillRect(shift - HEADROOM_FRINGE_PX, y, HEADROOM_FRINGE_PX * 2, bandHeight)
+      context.fillStyle = glitchTintFor(regime, 1)
+      context.fillRect(shift + width - HEADROOM_FRINGE_PX, y, HEADROOM_FRINGE_PX * 2, bandHeight)
+    }
+    context.globalCompositeOperation = 'source-over'
+    context.globalAlpha = 1
+  }
+  const hideHeadroom = (): void => {
+    if (headroomScanlines) headroomScanlines.style.opacity = '0'
+    if (headroomCanvas) headroomCanvas.style.opacity = '0'
   }
 
   const createLayer = (
@@ -572,32 +720,58 @@ export function createBrainRendererHost(
           const totalMs = PRESSURE_FLASH_ATTACK_MS + PRESSURE_FLASH_DECAY_MS
           const holding = resourcePressure && !passthroughReady
           if (pressureDarkenOverlay) pressureDarkenOverlay.style.opacity = '0'
-          if (!holding && flashElapsed >= totalMs) {
+          // Il flash si chiude a `totalMs` come prima; il glitch (strisce e
+          // Max Headroom) resta pieno ancora `HEADROOM_TAIL_HOLD_MS` e poi
+          // cala in `HEADROOM_TAIL_DECAY_MS` (collaudo 2026-11-11).
+          const glitchEndMs = totalMs + HEADROOM_TAIL_HOLD_MS + HEADROOM_TAIL_DECAY_MS
+          if (!holding && flashElapsed >= glitchEndMs) {
             pressureFlashStartedAt = null
             if (pressureFlashOverlay) pressureFlashOverlay.style.opacity = '0'
             pressureGlitchSlices.forEach((slice) => { slice.style.opacity = '0' })
+            hideHeadroom()
           } else {
-            const intensity = flashElapsed < PRESSURE_FLASH_ATTACK_MS
+            const flashIntensity = flashElapsed < PRESSURE_FLASH_ATTACK_MS
               ? flashElapsed / PRESSURE_FLASH_ATTACK_MS
               : holding
                 ? 1
                 : 1 - (flashElapsed - PRESSURE_FLASH_ATTACK_MS) / PRESSURE_FLASH_DECAY_MS
-            const clamped = clamp(intensity)
+            const glitchIntensity = flashElapsed < PRESSURE_FLASH_ATTACK_MS
+              ? flashElapsed / PRESSURE_FLASH_ATTACK_MS
+              : holding || flashElapsed < totalMs + HEADROOM_TAIL_HOLD_MS
+                ? 1
+                : 1 - (flashElapsed - totalMs - HEADROOM_TAIL_HOLD_MS) / HEADROOM_TAIL_DECAY_MS
+            const clamped = clamp(glitchIntensity)
             const regimeMultipliers = pressureFlashRegimeMultipliers(getBioRegime?.())
             if (pressureFlashOverlay) {
               pressureFlashOverlay.style.opacity =
-                String(clamped * PRESSURE_FLASH_PEAK_OPACITY * regimeMultipliers.flash)
+                String(clamp(flashIntensity) * PRESSURE_FLASH_PEAK_OPACITY * regimeMultipliers.flash)
             }
             const glitchRegime = getBioRegime?.()
+            const lowPower = settings.lowPowerMode === true
+            // Max Headroom: la deriva delle strisce avanza a scatti (stesso
+            // passo dello stutter), non in modo continuo.
+            const stepMs = lowPower ? HEADROOM_STEP_MS_LOW_POWER : HEADROOM_STEP_MS
+            const steppedElapsed = Math.floor(flashElapsed / stepMs) * stepMs
             pressureGlitchSlices.forEach((slice, index) => {
               slice.style.opacity =
                 String(clamped * PRESSURE_GLITCH_PEAK_OPACITY * regimeMultipliers.glitch)
               slice.style.backgroundColor = glitchTintFor(glitchRegime, index)
               const base = pressureGlitchBaseOffsets[index] ?? 0
               const speed = pressureGlitchDriftSpeeds[index] ?? 0.016
-              const jitter = Math.sin(flashElapsed * speed + index * 2.4) * PRESSURE_GLITCH_MAX_OFFSET_PX * 0.6
+              const jitter = Math.sin(steppedElapsed * speed + index * 2.4) * PRESSURE_GLITCH_MAX_OFFSET_PX * 0.6
               slice.style.transform = `translateX(${(base + jitter).toFixed(1)}px)`
             })
+            const headroomOpacity = clamped * regimeMultipliers.glitch
+            if (headroomScanlines) {
+              headroomScanlines.style.opacity =
+                String(headroomOpacity * HEADROOM_SCANLINE_PEAK_OPACITY)
+            }
+            if (headroomCanvas) {
+              headroomCanvas.style.opacity = headroomSnapshot
+                ? String(headroomOpacity * HEADROOM_TEAR_PEAK_OPACITY)
+                : '0'
+            }
+            drawHeadroomTear(flashElapsed, lowPower, glitchRegime)
           }
         }
       }
@@ -857,6 +1031,9 @@ export function createBrainRendererHost(
       pressureGlitchSlices = []
       pressureGlitchBaseOffsets = []
       pressureGlitchDriftSpeeds = []
+      headroomScanlines = null
+      headroomCanvas = null
+      headroomSnapshot = null
       incoming = null
       root.remove()
     },

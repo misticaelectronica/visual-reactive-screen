@@ -52,6 +52,7 @@ const BRAIN_RENDERER_LABELS: Record<string, string> = {
   'dream-segmentation': 'Dream Segmentation',
   'glitch-morph': 'Glitch Morph',
   'fractal-spiral-degeneration': 'Fractal Spiral Degeneration',
+  'cut-out': 'Cut-Out',
 }
 
 // PIANO-040: overlay diagnostico del livello bio-percettivo — solo

@@ -13,6 +13,7 @@ import {
   applyNestedZoomTargets,
   carryWorldState,
   computeMorphFlow,
+  curlFreeFlow,
   downsampleLuma,
   MORPH_FLOW_SIZE,
   FLAT_RASTER_STRUCTURE,
@@ -350,6 +351,30 @@ describe('ANIMATRONIX inerzia e orologio', () => {
     expect(b.primary).toBe(a.primary)
   })
 
+  it('con il kick il tempo della fase avanza a spinte sul colpo', () => {
+    const clock = new AnimatronixClock(plan)
+    // Entra a regime con segnale e aggancio attivi.
+    for (let i = 0; i < 100; i++) clock.advance(50, true, 0.5, 0)
+    const a = clock.frame().elapsedMs
+    clock.advance(50, true, 0.5, 0)
+    const between = clock.frame().elapsedMs - a
+    const b = clock.frame().elapsedMs
+    clock.advance(50, true, 0.5, 1)
+    const onKick = clock.frame().elapsedMs - b
+    expect(onKick).toBeGreaterThan(between * 3)
+  })
+
+  it('senza kick passato il passo resta quello di prima', () => {
+    const withKick = new AnimatronixClock(plan)
+    const without = new AnimatronixClock(plan)
+    for (let i = 0; i < 40; i++) {
+      withKick.advance(50, false, 0.5, 1)
+      without.advance(50, false, 0.5)
+    }
+    // In silenzio il kick non spinge: stesso tempo trascorso.
+    expect(Math.abs(withKick.frame().elapsedMs - without.frame().elapsedMs)).toBeLessThan(1)
+  })
+
   it('TIME CRUSH è un impulso breve al centro del tratto, non un accumulo', () => {
     const crushPlan = withForcedGrammars(
       planAnimatronix({ storyId: 'crush', structures: allViable }),
@@ -469,6 +494,54 @@ describe('ANIMATRONIX morph a flusso', () => {
     const flow = computeMorphFlow(blob(4), blob(28))
     expect(flow).toHaveLength(n * n * 2)
     expect(Math.max(...flow.map(Math.abs))).toBeLessThanOrEqual(0.22 + 1e-6)
+  })
+
+  it('fra raster non correlati il flusso non ha vortici: niente morph a spirale', () => {
+    // Due trame pseudo-casuali indipendenti: il block matching trova
+    // corrispondenze quasi casuali, che prima diventavano vortici.
+    const noise = (seed: number) => {
+      const g = new Float32Array(n * n)
+      let v = seed
+      for (let i = 0; i < g.length; i++) {
+        v = (v * 1103515245 + 12345) % 2147483648
+        g[i] = v / 2147483648
+      }
+      return g
+    }
+    const flow = computeMorphFlow(noise(7), noise(91))
+    const fx = (x: number, y: number) => flow[(y * n + x) * 2]
+    const fy = (x: number, y: number) => flow[(y * n + x) * 2 + 1]
+    let curl = 0
+    let grad = 0
+    for (let y = 2; y < n - 2; y++) {
+      for (let x = 2; x < n - 2; x++) {
+        const dFyDx = 0.5 * (fy(x + 1, y) - fy(x - 1, y))
+        const dFxDy = 0.5 * (fx(x, y + 1) - fx(x, y - 1))
+        const dFxDx = 0.5 * (fx(x + 1, y) - fx(x - 1, y))
+        const dFyDy = 0.5 * (fy(x, y + 1) - fy(x, y - 1))
+        curl += Math.abs(dFyDx - dFxDy)
+        grad += Math.abs(dFxDx) + Math.abs(dFyDy) + Math.abs(dFyDx) + Math.abs(dFxDy)
+      }
+    }
+    expect(curl / (grad + 1e-9)).toBeLessThan(0.05)
+  })
+
+  it('curlFreeFlow annulla un vortice puro', () => {
+    const fx = new Float32Array(n * n)
+    const fy = new Float32Array(n * n)
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        const dx = x - 15.5
+        const dy = y - 15.5
+        const w = Math.exp(-(dx * dx + dy * dy) / 60)
+        fx[y * n + x] = -dy * w * 0.01
+        fy[y * n + x] = dx * w * 0.01
+      }
+    }
+    const [gx, gy] = curlFreeFlow(fx, fy, n)
+    const before = Math.max(...fx.map(Math.abs), ...fy.map(Math.abs))
+    const after = Math.max(...gx.map(Math.abs), ...gy.map(Math.abs))
+    expect(after).toBeLessThan(before * 0.1)
   })
 
   it('downsampleLuma media a blocchi', () => {

@@ -4,6 +4,7 @@ import { PSYCHEDEL_EXPLICIT_QUALITY_PROTOTYPE } from '@shared/brain/imageModelMa
 import { BrainAiRequestQueue } from './brainAiRequestQueue'
 import type {
   BrainImageGenerateRequest,
+  BrainImageRefineFacesRequest,
   BrainImageWorkerRequest,
   BrainImageWorkerResponse,
 } from './brainImageWorkerProtocol'
@@ -50,7 +51,7 @@ async function generate(request: BrainImageGenerateRequest): Promise<void> {
       request.artifactBaseUrl,
       request.wasmBaseUrl,
     )
-    const blob = await imageRuntime.generate({
+    const { blob, faceCount } = await imageRuntime.generateWithFaceCount({
       prompt: request.prompt,
       seed: request.seed,
       width: request.width,
@@ -60,6 +61,7 @@ async function generate(request: BrainImageGenerateRequest): Promise<void> {
       steps: request.steps,
       guidanceMode: request.guidanceMode,
       negativePrompt: request.negativePrompt,
+      faceDetail: request.faceDetail,
       signal: controller.signal,
       onProgress: (progress) => post({
         id: request.id,
@@ -73,6 +75,7 @@ async function generate(request: BrainImageGenerateRequest): Promise<void> {
       blob,
       durationMs: performance.now() - startedAt,
       model: PSYCHEDEL_EXPLICIT_QUALITY_PROTOTYPE.name,
+      faceCount,
     })
   } catch (error) {
     const message = error instanceof DOMException && error.name === 'AbortError'
@@ -85,9 +88,54 @@ async function generate(request: BrainImageGenerateRequest): Promise<void> {
   }
 }
 
+async function refineFaces(request: BrainImageRefineFacesRequest): Promise<void> {
+  const controller = new AbortController()
+  activeGeneration = controller
+  const timeoutId = setTimeout(() => controller.abort(), request.timeoutMs)
+  const startedAt = performance.now()
+  try {
+    const imageRuntime = await runtimeFor(
+      request.artifactBaseUrl,
+      request.wasmBaseUrl,
+    )
+    const result = await imageRuntime.refineFacesInImage({
+      blob: request.blob,
+      prompt: request.prompt,
+      negativePrompt: request.negativePrompt,
+      seed: request.seed,
+      signal: controller.signal,
+      onProgress: (progress) => post({
+        id: request.id,
+        type: 'progress',
+        progress,
+      }),
+    })
+    post({
+      id: request.id,
+      type: 'generated',
+      blob: result.blob,
+      durationMs: performance.now() - startedAt,
+      model: PSYCHEDEL_EXPLICIT_QUALITY_PROTOTYPE.name,
+      faceCount: result.refinedFaces,
+    })
+  } catch (error) {
+    const message = error instanceof DOMException && error.name === 'AbortError'
+      ? `Timeout passata volti dopo ${request.timeoutMs} ms`
+      : error instanceof Error ? error.message : String(error)
+    post({ id: request.id, type: 'error', error: message })
+  } finally {
+    clearTimeout(timeoutId)
+    if (activeGeneration === controller) activeGeneration = null
+  }
+}
+
 async function handle(request: BrainImageWorkerRequest): Promise<void> {
   if (request.type === 'generate') {
     await generate(request)
+    return
+  }
+  if (request.type === 'refine-faces') {
+    await refineFaces(request)
     return
   }
   await runtime?.release()

@@ -1,5 +1,31 @@
 # Registro Dettagliato dei Task (`tasks-registry.md`)
 
+## PIANO-063 — Seconda passata sui volti (2026-11-10)
+
+- [x] **TASK-063-01 [DONE]**: diagnosi dai log (risoluzione, negative prompt, CFG).
+- [x] **TASK-063-02 [DONE]**: modulo puro `sd15FaceDetail.ts` e test.
+- [x] **TASK-063-03 [DONE]**: prova fuori dall'app su raster archiviati.
+- [x] **TASK-063-04 [DONE]**: approvazione del Capo Supremo, condizione: performance.
+- [x] **TASK-063-05 [DONE]**: integrazione nel worker (VAE encoder, YuNet, interruttore).
+- [x] **TASK-063-06 [DONE]**: primo collaudo: volti ok, gap RAF in aumento.
+- [x] **TASK-063-07 [DONE]**: file SD tutti locali (encoder, YuNet, decoder).
+- [x] **TASK-063-08 [DONE]**: passata come inferenza separata tramite lo scheduler termico.
+- [ ] **TASK-063-09 [TODO]**: ricollaudo dal vivo (gap RAF/min, ritardo storie).
+
+## PIANO-062 — CUT-OUT (2026-11-10)
+
+- [x] **TASK-062-01 [DONE]**: brief archiviato, decisioni D1–D3 registrate.
+- [x] **TASK-062-02 [DONE]**: segmentazione, perni, alfa al pixel, lastra
+  con riempimento locale.
+- [x] **TASK-062-03 [DONE]**: gesti a evento, passo limited animation,
+  silenzio, pressione, regime.
+- [x] **TASK-062-04 [DONE]**: registrazione in tipo, registro, selettore,
+  tendina, etichetta; test (874 verdi), typecheck, lint, vite build.
+- [x] **TASK-062-05 [DONE]**: misura su 24 raster di `dream-images/`.
+- [ ] **TASK-062-06 [TODO]**: collaudo a schermo del Capo Supremo.
+- [ ] **TASK-062-07 [BLOCKED]**: limite della segmentazione per colore —
+  attende la scelta A/B/C del Capo Supremo (piano §6).
+
 ## PIANO-061 — STORY CONSTELLATION (2026-11-06)
 
 - [x] **TASK-061-01 [DONE]**: Three.js, deroga Camera in `agents.md`.
@@ -1350,3 +1376,28 @@ manuale finale viene eseguito dal Capo Supremo.
 - [x] **TASK-052-03 [DONE]**: lista negativa ristretta e test di attivazione,
   disattivazione e termini esclusi.
 - [x] **TASK-052-04 [DONE]**: aggiornamento della documentazione operativa.
+
+## PIANO-064 — Glitch Max Headroom nel Varco (2026-11-10)
+
+- [x] **TASK-064-01 [DONE]**: scanline, stutter a bande del fotogramma
+  congelato con frangia ciano/magenta, strisce al neon a scatti, pulizia.
+- [x] **TASK-064-02 [DONE]**: test dedicato; typecheck, eslint, 886 test verdi.
+- [ ] **TASK-064-03 [TODO]**: collaudo a schermo del Capo Supremo.
+
+## ANIMATRONIX morph senza spirali e kick (2026-11-10)
+
+- [x] **TASK-ANX-K-01 [DONE]**: flusso del morph irrotazionale (`curlFreeFlow`).
+- [x] **TASK-ANX-K-02 [DONE]**: avanzamento della fase sul `kickEnvelope`, energia pesata.
+- [ ] **TASK-ANX-K-03 [TODO]**: collaudo a schermo del Capo Supremo.
+
+## PIANO-065 — Nodi SVG animati nella costellazione (2026-11-11)
+
+- [x] **TASK-065-01 [DONE]**: IPC di lettura di `config/animated-svg/`, loader
+  a caso nel controller.
+- [x] **TASK-065-02 [DONE]**: regola 3 navigazioni su 5, permanenza 3–9 s,
+  fase `svg-inside` nello stage con la stessa soglia delle storie.
+- [x] **TASK-065-03 [DONE]**: SVG a ritmo (orologio SMIL sul kick), colori
+  Filter Psiche, glitch Max Headroom a bande.
+- [x] **TASK-065-04 [DONE]**: 20 test, typecheck, eslint, 921 test verdi,
+  `pnpm build`, verifica in Electron dei 3 file.
+- [ ] **TASK-065-05 [TODO]**: collaudo a schermo del Capo Supremo.

@@ -108,6 +108,34 @@ Questo file traccia le macro-funzionalità ed i moduli principali del progetto *
 
 ## 🟡 Macrotask In Corso (Attivi)
 
+### `MACRO-050`: Nodi con animazione precostituita in STORY CONSTELLATION
+- **Descrizione**: in 3 navigazioni su 5 la camera entra in un nodo che anima
+  uno degli SVG di `config/animated-svg/` per 3–9 s, a ritmo, con filtri
+  Filter Psiche e glitch Max Headroom.
+- **Stato**: 🟡 IN PROGRESS — implementato; collaudo a schermo da eseguire.
+- **Piano di Lavoro**: `working/plans/piano-065-nodi-svg-animati.md`
+
+### `MACRO-049`: Glitch Max Headroom nel Varco Percettivo
+- **Descrizione**: stutter a bande, frangia RGB, scanline e strisce al neon
+  dentro i glitch che coprono le storie (Varco), stesso inviluppo.
+- **Stato**: 🟡 IN PROGRESS — implementato; collaudo a schermo da eseguire.
+- **Piano di Lavoro**: `working/plans/piano-064-varco-max-headroom.md`
+
+### `MACRO-048`: Seconda passata sui volti
+- **Descrizione**: img2img locale sui volti rilevati, per evitare volti
+  deformati nei raster Brain.
+- **Stato**: 🟡 IN PROGRESS — integrata nel worker; collaudo dal vivo da
+  eseguire.
+- **Piano di Lavoro**: `working/plans/piano-063-seconda-passata-volti.md`
+
+### `MACRO-047`: CUT-OUT — animazione per elementi separati
+- **Descrizione**: renderer Brain che scompone il raster in pochi elementi e
+  li muove poco, uno alla volta, su eventi musicali, con lunghi tratti fermi.
+- **Stato**: 🟡 IN PROGRESS — implementato; collaudo a schermo e decisione
+  sul limite della segmentazione (A/B/C) da eseguire.
+- **Brief**: `team/briefs/brief-cut-out-animation-2026-11-10.md`
+- **Piano di Lavoro**: `working/plans/piano-062-cut-out-animation.md`
+
 ### `MACRO-046`: STORY CONSTELLATION
 - **Descrizione**: rete 3D di nodi-storia (Three.js, baseline
   `webgl_buffergeometry_drawrange`) fra una storia e l'altra e all'avvio;

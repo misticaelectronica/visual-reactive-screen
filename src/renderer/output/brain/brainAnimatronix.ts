@@ -1012,6 +1012,11 @@ const RATE = {
 }
 const SECONDARY_WEIGHT = 0.35
 const SILENT_SPEED_FLOOR = 0.3
+// Spinta sul kick: fra un colpo e l'altro il tempo scorre al 45%, sul colpo
+// pieno al 205%. Con un kickEnvelope medio di ~0,3 su un beat la durata
+// della fase resta vicina a quella pianificata.
+const KICK_DRIVE_FLOOR = 0.45
+const KICK_DRIVE_GAIN = 1.6
 
 // TIME CRUSH: non è un accumulo ma un impulso breve — "per alcuni istanti",
 // non una deriva permanente. Un rigonfiamento triangolare centrato a metà
@@ -1078,10 +1083,13 @@ export class AnimatronixClock {
   private state: AnimatronixWorldState = { ...ZERO_WORLD_STATE }
   private residual = 0
   private lastSegment = 0
+  private pulseMix = 0
 
   constructor(private readonly plan: AnimatronixPlan) {}
 
-  advance(dtMs: number, active: boolean, energy = 0.5): AnimatronixFrame {
+  // `kick` (kickEnvelope del clock ritmico, 0–1): se presente, il tempo
+  // della fase avanza a spinte sul colpo invece che a velocità costante.
+  advance(dtMs: number, active: boolean, energy = 0.5, kick?: number): AnimatronixFrame {
     const dt = Math.max(0, dtMs)
     // Mai un blocco secco (disp. Capo Supremo 2026-09-24: "deve essere
     // fluido"): senza beat rilevato la velocità scende a un piano minimo di
@@ -1089,7 +1097,17 @@ export class AnimatronixClock {
     const tau = active ? 900 : 1800
     const target = active ? 1 : SILENT_SPEED_FLOOR
     this.speed += (target - this.speed) * (1 - Math.exp(-dt / tau))
-    const stepMs = dt * this.speed
+    // Seguire la musica (disp. Capo Supremo 2026-11-10): con segnale attivo
+    // il tempo della fase spinge sul kick e rallenta fra un colpo e l'altro.
+    // È lo stesso tempo che porta avanti grammatiche e transizioni, quindi
+    // anche il morph fra due raster respira sul beat. Si integra nel tempo:
+    // la posizione resta continua, nessuno scatto. L'aggancio entra ed esce
+    // con la stessa costante della velocità, così al cambio fra suono e
+    // silenzio non c'è un salto di passo.
+    const pulseTarget = active && kick !== undefined ? 1 : 0
+    this.pulseMix += (pulseTarget - this.pulseMix) * (1 - Math.exp(-dt / tau))
+    const drive = KICK_DRIVE_FLOOR + KICK_DRIVE_GAIN * clamp01(kick ?? 0)
+    const stepMs = dt * this.speed * (1 + this.pulseMix * (drive - 1))
     this.elapsedMs = Math.min(this.plan.totalMs, this.elapsedMs + stepMs)
     const at = this.locate()
     if (at.index !== this.lastSegment) {
@@ -1098,7 +1116,9 @@ export class AnimatronixClock {
     }
     const seg = this.plan.segments[at.index]
     const seconds = stepMs / 1000
-    const metabolism = this.plan.metabolism * (0.85 + 0.3 * clamp01(energy))
+    // Peso dell'energia allargato (era ±15%): suono pieno e suono scarno
+    // devono leggersi come due metabolismi diversi.
+    const metabolism = this.plan.metabolism * (0.7 + 0.6 * clamp01(energy))
     const w = (g: AnimatronixGrammar) => grammarWeight(seg, g, at.u)
     const travel = this.plan.travel
     // TIME CRUSH modula un moto in corso: senza un vettore proprio da
@@ -1280,6 +1300,47 @@ export function downsampleLuma(
   return out
 }
 
+const CURL_FREE_ITERATIONS = 400
+
+// Parte irrotazionale di un campo n×n (decomposizione di Helmholtz):
+// risolve ∇²φ = div f con bordi di Neumann (Gauss-Seidel) e restituisce ∇φ.
+// La parte rotazionale scartata è esattamente quella che fa ruotare i pixel.
+export function curlFreeFlow(
+  fx: Float32Array,
+  fy: Float32Array,
+  n: number,
+): [Float32Array, Float32Array] {
+  const idx = (x: number, y: number) =>
+    Math.min(n - 1, Math.max(0, y)) * n + Math.min(n - 1, Math.max(0, x))
+  const div = new Float32Array(n * n)
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      div[y * n + x] =
+        0.5 * (fx[idx(x + 1, y)] - fx[idx(x - 1, y)]) +
+        0.5 * (fy[idx(x, y + 1)] - fy[idx(x, y - 1)])
+    }
+  }
+  const phi = new Float32Array(n * n)
+  for (let it = 0; it < CURL_FREE_ITERATIONS; it++) {
+    for (let y = 0; y < n; y++) {
+      for (let x = 0; x < n; x++) {
+        phi[y * n + x] =
+          (phi[idx(x + 1, y)] + phi[idx(x - 1, y)] + phi[idx(x, y + 1)] + phi[idx(x, y - 1)] -
+            div[y * n + x]) / 4
+      }
+    }
+  }
+  const gx = new Float32Array(n * n)
+  const gy = new Float32Array(n * n)
+  for (let y = 0; y < n; y++) {
+    for (let x = 0; x < n; x++) {
+      gx[y * n + x] = 0.5 * (phi[idx(x + 1, y)] - phi[idx(x - 1, y)])
+      gy[y * n + x] = 0.5 * (phi[idx(x, y + 1)] - phi[idx(x, y - 1)])
+    }
+  }
+  return [gx, gy]
+}
+
 // MORPH: flusso di corrispondenza A→B a block matching su griglia 32×32
 // (patch 5×5, ricerca ±8 celle, penalità di spostamento così le zone senza
 // struttura restano ferme), poi levigato. Restituisce [dx, dy] per cella in
@@ -1326,6 +1387,14 @@ export function computeMorphFlow(
     fx = boxBlur(fx, n, n, 2)
     fy = boxBlur(fy, n, n, 2)
   }
+  // Niente spirali (disp. Capo Supremo 2026-11-10: «nel morphing tra un
+  // raster e un altro vedo ancora dei movimenti a spirale»). Fra due raster
+  // di scene diverse il block matching trova corrispondenze quasi casuali;
+  // levigate, diventano un campo con vortici, e il pixel che lo segue gira.
+  // Del flusso si tiene solo la parte senza rotazione (gradiente di un
+  // potenziale): le forme possono convergere, allargarsi e scivolare, mai
+  // girare su se stesse.
+  ;[fx, fy] = curlFreeFlow(fx, fy, n)
   const out = new Float32Array(n * n * 2)
   for (let i = 0; i < n * n; i++) {
     const mag = Math.hypot(fx[i], fy[i])

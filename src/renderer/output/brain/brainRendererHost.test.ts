@@ -884,6 +884,74 @@ describe('Brain renderer host', () => {
     expect(brightness(darkDecompression)).toBe(brightness(darkBreath))
   })
 
+  it('Capo Supremo 2026-11-10: il Varco porta i glitch Max Headroom (scanline, strisce al neon) e li spegne alla chiusura', () => {
+    const registry = new BrainRendererRegistry()
+    for (const id of ['print2d', 'filter-psiche', 'psycho2d'] as const) {
+      registry.register({
+        id,
+        label: id,
+        capabilities: { multipleImages: false, semanticMetadata: false, lowPowerMode: true },
+        create(context) {
+          const element = document.createElement('div')
+          context.container.appendChild(element)
+          return {
+            element,
+            isReady: () => true,
+            setOpacity() {},
+            getMorphShapes: () => [],
+            setMorphPattern() {},
+            setResourcePressure() {},
+            setTransition() {},
+            update() {},
+            destroy() { element.remove() },
+          }
+        },
+      })
+    }
+    const container = document.createElement('div')
+    const raster = new Blob(['raster'])
+    const host = createBrainRendererHost(
+      container,
+      registry,
+      {
+        scene: { frameId: 'frame', description: 'frame', svg: '<svg/>', raster },
+        raster,
+        palette: ['#000000', '#333333', '#666666', '#aaaaaa', '#ffffff'],
+        printMode: 'living-ink',
+        getImageSources: () => [],
+        getVectorScene: async () => ({ frameId: 'frame', description: 'frame', svg: '<svg/>' }),
+        frameEnergy: 0.5,
+        frameIndex: 0,
+        frameCount: 4,
+      },
+      () => 'print2d',
+      'print2d',
+    )
+    const bands = { low: 0, lowMid: 0, mid: 0, high: 0 }
+    const scanlineOpacity = () => Number(
+      container.querySelector<HTMLDivElement>('[data-brain-pressure-scanlines="true"]')
+        ?.style.opacity ?? '0',
+    )
+    host.update(bands, DEFAULT_SETTINGS, 1_000)
+    host.setResourcePressure(true)
+    host.update(bands, DEFAULT_SETTINGS, 1_000)
+    host.update(bands, DEFAULT_SETTINGS, 1_160)
+    host.update(bands, DEFAULT_SETTINGS, 1_180)
+    expect(scanlineOpacity()).toBeGreaterThan(0)
+    const slice = container.querySelector<HTMLDivElement>('[data-brain-pressure-glitch-slice="true"]')
+    expect(slice?.style.backgroundImage).toContain('repeating-linear-gradient')
+    // Collaudo 2026-11-11: chiuso il flash, il glitch resta ancora visibile.
+    host.setResourcePressure(false)
+    host.update(bands, DEFAULT_SETTINGS, 1_600)
+    expect(scanlineOpacity()).toBeGreaterThan(0)
+    expect(Number(
+      container.querySelector<HTMLDivElement>('[data-brain-pressure-flash="true"]')?.style.opacity ?? '1',
+    )).toBe(0)
+    host.update(bands, DEFAULT_SETTINGS, 2_500)
+    expect(scanlineOpacity()).toBe(0)
+    host.destroy()
+  })
+
   it('sovrappone Psycho2D a FilterPsiche in "lighten" e a opacità ridotta durante il passthrough', () => {
     const registry = new BrainRendererRegistry()
     for (const id of ['print2d', 'filter-psiche', 'psycho2d'] as const) {

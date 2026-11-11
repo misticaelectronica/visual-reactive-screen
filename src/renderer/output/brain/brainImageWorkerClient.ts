@@ -3,12 +3,14 @@ import { PSYCHEDEL_EXPLICIT_QUALITY_PROTOTYPE } from '@shared/brain/imageModelMa
 import { brainLog, brainWarn } from './brainLog'
 import type {
   BrainImageGenerateRequest,
+  BrainImageRefineFacesRequest,
   BrainImageWorkerRequest,
   BrainImageWorkerResponse,
 } from './brainImageWorkerProtocol'
 import { getBrainRenderingConfig } from './brainRenderingConfig'
 import {
   combinedNegativePrompt,
+  resolveBrainFaceDetail,
   getBrainImageGenerationSettings,
   resolveBrainImageGuidanceMode,
   resolveBrainImageSteps,
@@ -18,7 +20,12 @@ import type {
   PsychedelImageGenerator,
 } from './psychedelImageGenerator'
 
-type GenerationResult = { blob: Blob; durationMs: number; model?: string }
+type GenerationResult = {
+  blob: Blob
+  durationMs: number
+  model?: string
+  faceCount?: number
+}
 type PendingRequest = {
   resolve: (value: GenerationResult | undefined) => void
   reject: (error: Error) => void
@@ -73,6 +80,32 @@ export function createBrainImageGenerateRequest(
       extraNegativePrompt,
       generationSettings.negativePrompt,
     ),
+    faceDetail: resolveBrainFaceDetail(mode, generationSettings),
+  }
+}
+
+export function createBrainImageRefineFacesRequest(
+  id: string,
+  blob: Blob,
+  prompt: string,
+  seed: number,
+  requestedTimeoutMs: number,
+  documentUrl: string,
+  extraNegativePrompt?: string,
+): BrainImageRefineFacesRequest {
+  const generate = createBrainImageGenerateRequest(
+    id, prompt, seed, 'standard', requestedTimeoutMs, documentUrl, undefined, extraNegativePrompt,
+  )
+  return {
+    id,
+    type: 'refine-faces',
+    blob,
+    prompt,
+    seed,
+    timeoutMs: generate.timeoutMs,
+    artifactBaseUrl: generate.artifactBaseUrl,
+    wasmBaseUrl: generate.wasmBaseUrl,
+    negativePrompt: generate.negativePrompt,
   }
 }
 
@@ -125,7 +158,37 @@ export class BrainImageWorkerClient implements PsychedelImageGenerator {
       steps: request.steps,
       guidance: request.guidanceMode,
       inference: `${request.inferenceWidth}x${request.inferenceHeight}`,
+      faceDetail: request.faceDetail,
     })
+    return new Promise<GenerationResult>((resolve, reject) => {
+      const timeoutId = window.setTimeout(() => {
+        this.pending.delete(id)
+        reject(new Error(`Worker immagini non ha risposto dopo ${request.timeoutMs + 2_000} ms`))
+      }, request.timeoutMs + 2_000)
+      this.pending.set(id, {
+        resolve: resolve as PendingRequest['resolve'],
+        reject,
+        timeoutId,
+      })
+      this.worker?.postMessage(request)
+    })
+  }
+
+  refineFaces(
+    blob: Blob,
+    prompt: string,
+    seed: number,
+    timeoutMs: number = BRAIN_CONFIG.imageGenerationTimeoutMs,
+    extraNegativePrompt?: string,
+  ): Promise<GenerationResult> {
+    if (this.destroyed || !this.worker) {
+      return Promise.reject(new Error('Psichedel è stato arrestato'))
+    }
+    const id = `faces-${Date.now()}-${Math.random().toString(36).slice(2)}`
+    const request = createBrainImageRefineFacesRequest(
+      id, blob, prompt, seed, timeoutMs, window.location.href, extraNegativePrompt,
+    )
+    brainLog('psichedel-image', 'passata volti inviata al worker ONNX', { id })
     return new Promise<GenerationResult>((resolve, reject) => {
       const timeoutId = window.setTimeout(() => {
         this.pending.delete(id)
@@ -204,11 +267,13 @@ export class BrainImageWorkerClient implements PsychedelImageGenerator {
     brainLog('psichedel-image', 'raster ONNX ricevuto dal worker', {
       bytes: response.blob.size,
       durationMs: Math.round(response.durationMs),
+      faceCount: response.faceCount,
     })
     pending.resolve({
       blob: response.blob,
       durationMs: response.durationMs,
       model: response.model,
+      faceCount: response.faceCount,
     })
   }
 

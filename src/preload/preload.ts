@@ -82,6 +82,10 @@ const outputApi: OutputApi = {
     >,
   readBrainConfigFile: (fileName) =>
     ipcRenderer.invoke(IPC_CHANNELS.readBrainConfigFile, fileName) as Promise<string>,
+  listAnimatedSvgs: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.listAnimatedSvgs) as Promise<string[]>,
+  readAnimatedSvg: (fileName) =>
+    ipcRenderer.invoke(IPC_CHANNELS.readAnimatedSvg, fileName) as Promise<string>,
   writeBrainPhrasesFile: (content) =>
     ipcRenderer.invoke(IPC_CHANNELS.writeBrainPhrasesFile, content) as Promise<void>,
   saveConsciousnessMemory: (draft) =>

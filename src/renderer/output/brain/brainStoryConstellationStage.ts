@@ -23,7 +23,20 @@
 // entrarci. Camera in movimento: deroga STORY CONSTELLATION in agents.md.
 
 import * as THREE from 'three'
+import type { AppSettings, BandEnergies } from '@shared/types'
 import type { BrainBioRegime } from './brainBioPerception'
+import { brainLog } from './brainLog'
+import {
+  createConstellationSvgNode,
+  SVG_FADE_OUT_MS,
+  SVG_VISIT_BLOCK,
+  pickSvgDwellMs,
+  pickSvgIdleMs,
+  svgExitDue,
+  planSvgVisit,
+  type ConstellationSvgNode,
+  type SvgVisitPlan,
+} from './brainConstellationSvgNode'
 import type { BrainRhythmState } from './brainRhythm'
 import {
   BASE_MIN_DISTANCE,
@@ -114,6 +127,13 @@ const HALO_SIZE = 100
 const MAX_PIXEL_RATIO = 2
 const LOW_POWER_PIXEL_RATIO = 1
 const BACKGROUND: Vec3 = [0.02, 0.012, 0.016]
+// Nodi con animazione precostituita (PIANO-065): l'SVG vivo compare sopra
+// il suo primo fotogramma quando la soglia è completa e si dissolve sopra lo
+// stesso fotogramma prima di uscire. Permanenza (arrivo → fine della
+// dissolvenza) fra 3 e 9 s su orologio reale: vedi `svgExitDue`.
+const SVG_FADE_IN_MS = 300
+// Storico delle navigazioni per la regola «3 su 5»: basta il blocco corrente.
+const SVG_HISTORY_LIMIT = 20
 
 export type ConstellationRaster = {
   bitmap: ImageBitmap
@@ -156,6 +176,10 @@ export async function prepareConstellationRaster(
 
 export type ConstellationStageInput = {
   rhythm: BrainRhythmState | null
+  // Bande e impostazioni per i filtri di Filter Psiche dei nodi animati.
+  bands?: BandEnergies
+  movingAverages?: BandEnergies
+  settings?: AppSettings | null
   // Media delle bande già scalata dalla sensibilità globale.
   energy: number
   regime: BrainBioRegime
@@ -186,6 +210,9 @@ export type StoryConstellationStage = {
   update(dtMs: number, now: number, input: ConstellationStageInput): 'entered' | null
   isBusy(): boolean
   isCovering(): boolean
+  // Vero dentro un nodo: dalla soglia d'ingresso, per tutta la permanenza
+  // (nodo animato), fino alla fine della soglia d'uscita.
+  isInsideNode(): boolean
   destroy(): void
 }
 
@@ -320,9 +347,12 @@ type Scene3d = {
 // leave: si esce dalla storia conclusa attraverso il suo nodo;
 // travel: giri nella rete; enter: si punta al nodo della storia pronta e lo
 // si attraversa; handoff: la storia è partita, l'overlay si dissolve.
-type Phase = 'idle' | 'leave' | 'travel' | 'enter' | 'handoff'
+// svg-inside: dentro un nodo con animazione precostituita (PIANO-065).
+type Phase = 'idle' | 'leave' | 'travel' | 'enter' | 'svg-inside' | 'handoff'
 
 type Threshold = {
+  // story: nodo di una storia; svg: nodo con animazione precostituita.
+  kind: 'story' | 'svg'
   slot: number
   raster: ConstellationRaster | null
   texture: THREE.Texture | null
@@ -340,7 +370,17 @@ function distanceBetween(a: Vec3, b: Vec3): number {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
 
-export function createStoryConstellationStage(parent: HTMLElement): StoryConstellationStage {
+export type AnimatedSvgSource = { name: string; text: string }
+
+export type StoryConstellationStageOptions = {
+  // Fornisce uno degli SVG animati, scelto a caso; null se non ce ne sono.
+  loadAnimatedSvg?: () => Promise<AnimatedSvgSource | null>
+}
+
+export function createStoryConstellationStage(
+  parent: HTMLElement,
+  stageOptions: StoryConstellationStageOptions = {},
+): StoryConstellationStage {
   const overlay = document.createElement('div')
   Object.assign(overlay.style, {
     position: 'absolute',
@@ -384,6 +424,26 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
   // Soglia in corso (uscita o ingresso): t = 1 dentro la storia.
   let threshold: Threshold | null = null
   let thresholdT = 0
+  // Nodi animati (PIANO-065): una navigazione va da `start` all'ingresso in
+  // una storia. Al massimo una visita per navigazione.
+  const navigationHistory: boolean[] = []
+  let navigationOpen = false
+  let svgPlan: SvgVisitPlan = 'none'
+  let svgVisited = false
+  let svgNode: ConstellationSvgNode | null = null
+  let svgLoading = false
+  let svgLoadToken = 0
+  let svgEnteredAt = 0
+  let svgExitAt = 0
+  let svgDwellMs = 0
+  let svgOpacity = 0
+  let svgExiting = false
+  let svgExitFrom = 1
+  // Scadenza dell'attesa senza ingressi (20–35 s): fissata quando si torna a
+  // navigare, azzerata a ogni ingresso.
+  let idleDeadline: number | null = null
+  let lastNow = 0
+  let stalled = false
 
   const resize = () => {
     if (!gl) return
@@ -535,7 +595,7 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
     threshold = null
   }
 
-  const openThreshold = (slot: number, raster: ConstellationRaster | null) => {
+  const openThreshold = (slot: number, raster: ConstellationRaster | null, kind: Threshold['kind'] = 'story') => {
     releaseThreshold()
     let texture: THREE.Texture | null = null
     if (raster) {
@@ -544,13 +604,85 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
       texture.colorSpace = THREE.SRGBColorSpace
       texture.needsUpdate = true
     }
-    threshold = { slot, raster, texture }
+    threshold = { kind, slot, raster, texture }
     if (gl) gl.rasterMaterial.uniforms.map.value = texture
     fitRasterQuad()
   }
 
+  const releaseSvgNode = () => {
+    svgLoadToken += 1
+    svgLoading = false
+    svgNode?.destroy()
+    svgNode = null
+    svgOpacity = 0
+    svgExiting = false
+  }
+
+  // Chiude la navigazione corrente nello storico della regola «3 su 5».
+  const closeNavigation = () => {
+    if (!navigationOpen) return
+    navigationOpen = false
+    navigationHistory.push(svgVisited)
+    // Si taglia a blocchi interi: l'allineamento dei blocchi di 5 resta.
+    if (navigationHistory.length > SVG_HISTORY_LIMIT) navigationHistory.splice(0, SVG_VISIT_BLOCK)
+  }
+
+  const openNavigation = () => {
+    closeNavigation()
+    navigationOpen = true
+    svgVisited = false
+    svgPlan = stageOptions.loadAnimatedSvg ? planSvgVisit(navigationHistory) : 'none'
+    idleDeadline = null
+    if (svgPlan === 'none' || !stageOptions.loadAnimatedSvg) return
+    // L'SVG si prepara subito, durante il primo giro: alla fine del giro è
+    // pronto per entrarci.
+    loadSvgNode()
+  }
+
+  const loadSvgNode = () => {
+    if (!stageOptions.loadAnimatedSvg || svgLoading || svgNode) return
+    const token = ++svgLoadToken
+    svgLoading = true
+    const aspect = (parent.clientWidth || window.innerWidth) / Math.max(1, parent.clientHeight || window.innerHeight)
+    void stageOptions.loadAnimatedSvg()
+      .then((source) =>
+        source
+          ? createConstellationSvgNode(overlay, source, {
+            hue: Math.random(),
+            aspect,
+            lowPowerMode: lowPowerAtStart,
+          })
+          : null,
+      )
+      .catch(() => null)
+      .then((node) => {
+        if (token !== svgLoadToken || phase === 'idle') {
+          node?.destroy()
+          return
+        }
+        svgLoading = false
+        svgNode = node
+      })
+  }
+
+  // Si entra in un nodo animato alla fine di un giro: obbligatorio se la
+  // regola «3 su 5» lo richiede, altrimenti solo se non c'è nessuna storia
+  // pronta (c'è da aspettare).
+  const svgVisitDue = (): boolean =>
+    !svgVisited &&
+    svgNode !== null &&
+    (svgPlan === 'mandatory' || (svgPlan === 'if-waiting' && target === null))
+
+  const idleExpired = (now: number) => idleDeadline !== null && now >= idleDeadline
+
+  const svgVisitPending = (): boolean =>
+    (idleExpired(lastNow) && (svgLoading || svgNode !== null)) ||
+    (!svgVisited && svgPlan !== 'none' && (svgLoading || svgNode !== null) &&
+      (svgPlan === 'mandatory' || target === null))
+
   const cleanup = () => {
     window.removeEventListener('resize', resize)
+    releaseSvgNode()
     releaseThreshold()
     target?.raster?.bitmap.close?.()
     target = null
@@ -618,7 +750,54 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
 
   // Avanzamento della camera a velocità costante (nessuna dipendenza da
   // energia o attività: la velocità di navigazione è costante).
-  const navigate = (dtMs: number): 'entered' | null => {
+  const enterSvgNode = () => {
+    const node = svgNode
+    if (!node) return
+    const nodes = getConstellationStore().nodes
+    giro += 1
+    const slot = chooseNextWaypoint(
+      nodes.map((item) => item.position),
+      cameraPosition,
+      cameraDirection,
+      [closedSlot ?? -1, target?.slot ?? -1, threshold?.slot ?? -1],
+      giro * 11 + 7,
+    )
+    openThreshold(slot, node.takeRaster(), 'svg')
+    thresholdT = 0
+    waypoint = null
+    phase = 'enter'
+  }
+
+  const navigate = (dtMs: number, now: number, input: ConstellationStageInput): 'entered' | null => {
+    if (phase === 'svg-inside') {
+      // Dentro il nodo animato la camera resta ferma: si muove l'SVG. Il
+      // tempo è quello reale (`now`), non il passo limitato del moto: un
+      // fermo dei frame non allunga la permanenza.
+      const elapsed = now - svgEnteredAt
+      if (!svgExiting) {
+        svgOpacity = Math.min(1, svgOpacity + dtMs / SVG_FADE_IN_MS)
+        const onBeat = input.rhythm?.active === true && input.rhythm.beat
+        if (svgExitDue(elapsed, svgDwellMs, onBeat)) {
+          svgExiting = true
+          svgExitAt = now
+          svgExitFrom = svgOpacity
+        }
+      } else {
+        svgOpacity = svgExitFrom * Math.max(0, 1 - (now - svgExitAt) / SVG_FADE_OUT_MS)
+        if (svgOpacity <= 0) {
+          brainLog('constellation', 'uscita dal nodo animato', {
+            name: svgNode?.name ?? null,
+            permanenzaMs: Math.round(now - svgEnteredAt),
+            sceltaMs: Math.round(svgDwellMs),
+          })
+          // Si esce come si è entrati: stessa soglia all'indietro.
+          releaseSvgNode()
+          phase = 'leave'
+        }
+      }
+      svgNode?.setOpacity(svgOpacity)
+      return null
+    }
     if (phase === 'leave' && threshold) {
       // Si esce attraversando il nodo: la soglia si ripercorre all'indietro
       // man mano che la camera se ne allontana.
@@ -635,7 +814,15 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
     }
     if (phase === 'travel') {
       giroRemainingMs -= dtMs
-      if (giroRemainingMs <= 0 && target) {
+      idleDeadline ??= now + pickSvgIdleMs()
+      // L'SVG per l'attesa lunga si prepara qualche secondo prima.
+      if (now >= idleDeadline - 3_000) loadSvgNode()
+      if (idleExpired(now) && svgNode) {
+        brainLog('constellation', 'attesa lunga senza ingressi; nodo animato', {})
+        enterSvgNode()
+      } else if (giroRemainingMs <= 0 && svgVisitDue()) {
+        enterSvgNode()
+      } else if (giroRemainingMs <= 0 && target && !(svgPlan === 'mandatory' && svgVisitPending())) {
         // Fine giro con una storia pronta: si punta al suo nodo.
         openThreshold(target.slot, target.raster)
         // La bitmap ora appartiene alla soglia.
@@ -684,7 +871,24 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
         thresholdT = Math.min(1, thresholdT + dtMs / THRESHOLD_MAX_RATE_MS)
       }
       if (thresholdT >= 1) {
+        if (threshold.kind === 'svg') {
+          phase = 'svg-inside'
+          svgVisited = true
+          idleDeadline = null
+          svgEnteredAt = now
+          svgDwellMs = pickSvgDwellMs()
+          brainLog('constellation', 'dentro un nodo animato', {
+            name: svgNode?.name ?? null,
+            variant: svgNode?.variant ?? null,
+            sceltaMs: Math.round(svgDwellMs),
+          })
+          svgOpacity = 0
+          svgExiting = false
+          return null
+        }
         phase = 'handoff'
+        idleDeadline = null
+        closeNavigation()
         return 'entered'
       }
     }
@@ -925,6 +1129,7 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
   return {
     start({ closedStoryId, closingRaster }) {
       cleanup()
+      openNavigation()
       const store = getConstellationStore()
       closedSlot = closedStoryId === null ? null : slotForStory(closedStoryId, store.nodes.length)
       if (closedSlot !== null) {
@@ -937,6 +1142,7 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
       } catch {
         closingRaster?.bitmap.close?.()
         cleanup()
+        navigationOpen = false
         return false
       }
       pulseField = createPulseField(store.nodes.length)
@@ -972,7 +1178,9 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
     },
 
     setTarget(storyId, raster, options) {
-      if (phase === 'idle' || phase === 'enter' || phase === 'handoff') {
+      // Durante una visita a un nodo animato la storia pronta si accetta: ci
+      // si entra alla fine del giro successivo.
+      if (phase === 'idle' || phase === 'handoff' || (phase === 'enter' && threshold?.kind !== 'svg')) {
         raster?.bitmap.close?.()
         return false
       }
@@ -986,16 +1194,18 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
     },
 
     awaitingTarget() {
-      return phase === 'travel' && giroRemainingMs <= 0 && target === null
+      return phase === 'travel' && giroRemainingMs <= 0 && target === null && !svgVisitPending()
     },
 
     update(dtMs, now, input) {
       lowPowerAtStart = input.lowPowerMode
+      lastNow = now
       if (phase === 'idle' || !gl) return null
       // Dopo un fermo del main thread o della GPU il moto riprende da dove si
       // era fermato: niente balzo in avanti per recuperare il tempo perso.
       const dt = Math.max(0, Math.min(MAX_FRAME_STEP_MS, dtMs))
-      if (dtMs > STALL_THRESHOLD_MS) glitch = 1
+      stalled = dtMs > STALL_THRESHOLD_MS
+      if (stalled) glitch = 1
       else glitch *= Math.exp(-Math.max(0, dtMs) / GLITCH_DECAY_MS)
       let event: 'entered' | null = null
       if (phase === 'handoff') {
@@ -1006,9 +1216,23 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
         }
       } else {
         overlayOpacity = Math.min(1, overlayOpacity + dt / fadeInMs)
-        event = navigate(dt)
+        event = navigate(dt, now, input)
       }
-      draw(now, dt, input)
+      if (phase === 'svg-inside' && svgNode) {
+        svgNode.update(dt, now, {
+          rhythm: input.rhythm,
+          bands: input.bands ?? { low: 0, lowMid: 0, mid: 0, high: 0 },
+          movingAverages: input.movingAverages,
+          settings: input.settings ?? null,
+          energy: input.energy,
+          regime: input.regime,
+          lowPowerMode: input.lowPowerMode,
+          stalled,
+        })
+      }
+      // Con l'SVG che copre tutto il quadro la rete non si disegna (Check
+      // Costo): riprende appena l'SVG si dissolve.
+      if (!(phase === 'svg-inside' && svgOpacity >= 1)) draw(now, dt, input)
       overlay.style.opacity = String(overlayOpacity * overlayOpacity * (3 - 2 * overlayOpacity))
       return event
     },
@@ -1021,8 +1245,14 @@ export function createStoryConstellationStage(parent: HTMLElement): StoryConstel
       return phase !== 'idle' && phase !== 'handoff' && overlayOpacity >= 1
     },
 
+    isInsideNode() {
+      if (phase === 'svg-inside') return true
+      return (phase === 'enter' || phase === 'leave') && threshold !== null && thresholdT > 0.15
+    },
+
     destroy() {
       cleanup()
+      navigationOpen = false
       overlay.remove()
     },
   }

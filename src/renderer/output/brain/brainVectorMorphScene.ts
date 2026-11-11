@@ -15,8 +15,11 @@ import type { BrainBioPerceptionState } from './brainBioPerception'
 // sopra: prima il raster risultava poco visibile sotto le forme
 // vettoriali (segnalato dal Capo Supremo) — Check Materia, il raster
 // resta il livello di base, non oscurato dall'overlay.
+// Velo vettoriale 0.55 → 0.38 → 0.47 → 0.42 (Capo Supremo 2026-11-10): a 0.55 il
+// raster era troppo opacizzato, a 0.38 si vedeva solo il raster, a 0.47 il
+// vettoriale si vedeva troppo.
 const RASTER_BACKGROUND_OPACITY = 1
-const VECTOR_FOREGROUND_OPACITY = 0.55
+const VECTOR_FOREGROUND_OPACITY = 0.42
 // Con solo poche forme rilevate (3/4) il vettoriale legge come un errore
 // di vettorializzazione, non come una scena — va scartato come un
 // fallimento vero e proprio, non tenuto a schermo (segnalato dal

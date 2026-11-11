@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { BrainConfigFileName } from '@shared/types'
 
@@ -43,6 +43,36 @@ export async function readBrainConfigFile(
       { cause: error },
     )
   }
+}
+
+/**
+ * Nodi animati di STORY CONSTELLATION (disp. Capo Supremo 2026-11-11): gli
+ * SVG in `config/animated-svg/`. Solo nomi di file `.svg` in quella cartella,
+ * mai percorsi.
+ */
+function animatedSvgDirectory(): string {
+  return path.join(brainConfigDirectory(), 'animated-svg')
+}
+
+export async function listAnimatedSvgs(): Promise<string[]> {
+  try {
+    const entries = await readdir(animatedSvgDirectory(), { withFileTypes: true })
+    return entries
+      .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.svg'))
+      .map((entry) => entry.name)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+export async function readAnimatedSvg(fileName: string): Promise<string> {
+  const directory = animatedSvgDirectory()
+  const filePath = path.join(directory, String(fileName))
+  if (path.dirname(filePath) !== directory || !filePath.toLowerCase().endsWith('.svg')) {
+    throw new Error(`SVG animato non valido: ${fileName}`)
+  }
+  return readFile(filePath, 'utf8')
 }
 
 /**

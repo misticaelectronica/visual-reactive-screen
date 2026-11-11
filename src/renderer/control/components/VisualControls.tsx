@@ -145,6 +145,7 @@ export function VisualControls({ settings, onChange }: Props) {
               <option value="psicofantasma">
                 {isPsicoFantasmaBundled() ? 'PsicoFantasma — pareidolia artificiale' : 'PsicoFantasma — repertorio in preparazione'}
               </option>
+              <option value="cut-out">Cut-Out — elementi separati</option>
             </select>
             {settings.brainRendererId === 'psicofantasma' && !isPsicoFantasmaBundled() && (
               <small>Prova di emersione e risposta all’audio. Riconoscimento in attesa del repertorio.</small>
@@ -262,6 +263,15 @@ export function VisualControls({ settings, onChange }: Props) {
         >
           Ripristina negative prompt predefinito
         </button>
+        <label className="inline">
+          <input
+            type="checkbox"
+            checked={settings.brainFaceDetailEnabled !== false}
+            onChange={(e) => onChange({ brainFaceDetailEnabled: e.target.checked })}
+          />
+          Seconda passata sui volti: ridisegna i visi rilevati (al massimo 2 per immagine,
+          circa qualche secondo GPU a volto; spenta in low power)
+        </label>
       </fieldset>
 
       <fieldset className="panel" disabled={!settings.useMorphing}>

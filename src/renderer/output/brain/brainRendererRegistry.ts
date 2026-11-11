@@ -11,6 +11,7 @@ import { createBrainGlitchMorphScene } from './brainGlitchMorphCanvas'
 import { createBrainFractalSpiralScene } from './brainFractalSpiralCanvas'
 import { createBrainDeliquescenceScene } from './brainDeliquescenceCanvas'
 import { createBrainPsicoFantasmaScene } from './brainPsicoFantasmaCanvas'
+import { createBrainCutOutScene } from './brainCutOutCanvas'
 
 export function createDefaultBrainRendererRegistry(): BrainRendererRegistry {
   const registry = new BrainRendererRegistry()
@@ -131,6 +132,16 @@ export function createDefaultBrainRendererRegistry(): BrainRendererRegistry {
       lowPowerMode: true,
     },
     create: createBrainPsicoFantasmaScene,
+  })
+  registry.register({
+    id: 'cut-out',
+    label: 'Cut-Out — elementi separati',
+    capabilities: {
+      multipleImages: false,
+      semanticMetadata: false,
+      lowPowerMode: true,
+    },
+    create: createBrainCutOutScene,
   })
   return registry
 }

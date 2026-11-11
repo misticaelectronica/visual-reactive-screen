@@ -25,7 +25,12 @@ import {
   handleVisualStateAck,
 } from './windows'
 import { vectorizeBrainImageOffMainThread } from './brainVectorizerClient'
-import { readBrainConfigFile, writeBrainPhrasesFile } from './brainConfigFiles'
+import {
+  listAnimatedSvgs,
+  readAnimatedSvg,
+  readBrainConfigFile,
+  writeBrainPhrasesFile,
+} from './brainConfigFiles'
 import { startPublicPhraseSession, stopPublicPhraseSession } from './publicPhraseSession'
 import {
   saveConsciousnessMemory,
@@ -76,6 +81,13 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.readBrainConfigFile,
     (_event, fileName: BrainConfigFileName) => readBrainConfigFile(fileName),
+  )
+
+  ipcMain.handle(IPC_CHANNELS.listAnimatedSvgs, () => listAnimatedSvgs())
+
+  ipcMain.handle(
+    IPC_CHANNELS.readAnimatedSvg,
+    (_event, fileName: string) => readAnimatedSvg(fileName),
   )
 
   ipcMain.handle(

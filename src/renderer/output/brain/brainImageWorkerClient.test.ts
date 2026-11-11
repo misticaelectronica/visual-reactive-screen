@@ -97,4 +97,27 @@ describe('protocollo worker immagini Brain', () => {
     expect(createBrainImageGenerateRequest('c', 'p', 1, 'high-quality', 90_000, url, 22).steps)
       .toBe(22)
   })
+
+  it('passata sui volti: accesa di default, mai sull’interludio, spenta in low power', () => {
+    const url = 'http://127.0.0.1:5173/output.html'
+    const faceDetail = (mode: 'standard' | 'interlude' | 'enhanced') =>
+      createBrainImageGenerateRequest(mode, 'p', 1, mode, 90_000, url).faceDetail
+    expect(faceDetail('standard')).toBe(true)
+    expect(faceDetail('enhanced')).toBe(true)
+    expect(faceDetail('interlude')).toBe(false)
+    setBrainImageGenerationSettings({
+      brainImageQuality: 'low',
+      brainNegativePrompt: '',
+      brainFaceDetailEnabled: true,
+      lowPowerMode: true,
+    })
+    expect(faceDetail('standard')).toBe(false)
+    setBrainImageGenerationSettings({
+      brainImageQuality: 'low',
+      brainNegativePrompt: '',
+      brainFaceDetailEnabled: false,
+      lowPowerMode: false,
+    })
+    expect(faceDetail('enhanced')).toBe(false)
+  })
 })

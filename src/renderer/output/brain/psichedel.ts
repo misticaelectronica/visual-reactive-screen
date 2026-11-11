@@ -281,6 +281,9 @@ export function buildPsychedelImagePrompt(
   return promptParts.join('\n\n')
 }
 
+/** Sotto questo margine dalla deadline la passata sui volti non parte. */
+const FACE_PASS_MIN_REMAINING_MS = 20_000
+
 export class Psichedel {
   private readonly retainedScenes = new Map<string, Map<string, PsychedelScene>>()
   private readonly generationRounds = new Map<string, number>()
@@ -301,6 +304,58 @@ export class Psichedel {
 
   private runInference<T>(task: () => Promise<T>): Promise<T> {
     return this.inferenceScheduler?.run(task) ?? task()
+  }
+
+  /**
+   * Seconda passata sui volti (PIANO-063) come inferenza a sé: attende il
+   * permesso dello scheduler termico (pausa e gap RAF) come ogni altra. La
+   * scena esce una volta sola, già rifinita: nessun viso cambia a schermo.
+   * Deadline vicina o errore → l'immagine resta quella non rifinita.
+   */
+  private async refineFaces(
+    raster: { blob: Blob; faceCount?: number },
+    prompt: string,
+    seed: number,
+    deadlineAt: number,
+    extraNegativePrompt: string | undefined,
+    context: { storyId: string; frameId: string },
+  ): Promise<Blob> {
+    const refine = this.imageGenerator.refineFaces?.bind(this.imageGenerator)
+    if (!refine || !raster.faceCount) return raster.blob
+    try {
+      const refined = await this.runInference(async () => {
+        const remainingMs = deadlineAt - performance.now()
+        if (remainingMs < FACE_PASS_MIN_REMAINING_MS) return null
+        await this.onImageGenerationState?.(true)
+        try {
+          return await refine(
+            raster.blob,
+            prompt,
+            seed,
+            Number.isFinite(remainingMs) ? remainingMs : BRAIN_CONFIG.imageGenerationTimeoutMs,
+            extraNegativePrompt,
+          )
+        } finally {
+          this.onImageGenerationState?.(false)
+        }
+      })
+      if (!refined) {
+        brainLog('psichedel', 'passata volti saltata: deadline vicina', context)
+        return raster.blob
+      }
+      brainLog('psichedel', 'passata volti completata', {
+        ...context,
+        refinedFaces: refined.faceCount ?? 0,
+        durationMs: Math.round(refined.durationMs),
+      })
+      return refined.blob
+    } catch (error) {
+      brainWarn('psichedel', 'passata volti fallita; tengo il raster non rifinito', {
+        ...context,
+        error,
+      })
+      return raster.blob
+    }
   }
 
   async generate(
@@ -442,6 +497,11 @@ export class Psichedel {
               promptPolicy:
                 'testo narrativo AI mantenuto senza riscrittura; nessuna direzione cromatica aggiunta',
             })
+            const extraNegativePrompt = childSafetyNegativePrompt(
+              story,
+              index,
+              childSafetyNegativePromptEnabled,
+            ) || undefined
             const raster: Awaited<ReturnType<PsychedelImageGenerator['generate']>> =
               await this.runInference(async () => {
                 const remainingMs = Number.isFinite(deadlineAt)
@@ -455,16 +515,20 @@ export class Psichedel {
                     mode,
                     remainingMs,
                     story.denoisingStepsOverride,
-                    childSafetyNegativePrompt(
-                      story,
-                      index,
-                      childSafetyNegativePromptEnabled,
-                    ) || undefined,
+                    extraNegativePrompt,
                   )
                 } finally {
                   this.onImageGenerationState?.(false)
                 }
               })
+            const rasterBlob = await this.refineFaces(
+              raster,
+              prompt,
+              seed,
+              deadlineAt,
+              extraNegativePrompt,
+              { storyId: story.id, frameId: frame.id },
+            )
             this.onRaster?.({
               storyId: story.id,
               frameId: frame.id,
@@ -475,7 +539,7 @@ export class Psichedel {
               model:
                 raster.model ??
                 BRAIN_CONFIG.imageModelId,
-              blob: raster.blob,
+              blob: rasterBlob,
             })
             brainLog('psichedel', `raster pronta ${index + 1}/${story.frames.length}`, {
               model: raster.model,
@@ -487,7 +551,7 @@ export class Psichedel {
               frameId: frame.id,
               description: `${frame.title}: ${frame.description}`,
               svg: RASTER_FALLBACK_SVG,
-              raster: raster.blob,
+              raster: rasterBlob,
               renderMode: mode,
             }
             brainLog('psichedel', `fotogramma raster ${index + 1} pronto per Canvas 2D`, {

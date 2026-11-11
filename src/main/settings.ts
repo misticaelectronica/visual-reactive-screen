@@ -95,6 +95,7 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     brainNegativePrompt: typeof settings.brainNegativePrompt === 'string'
       ? settings.brainNegativePrompt.slice(0, BRAIN_NEGATIVE_PROMPT_MAX_CHARS)
       : DEFAULT_SETTINGS.brainNegativePrompt,
+    brainFaceDetailEnabled: settings.brainFaceDetailEnabled !== false,
     dmxBrainColorSource:
       settings.dmxBrainColorSource === 'render' || settings.dmxBrainColorSource === 'sequence'
         ? settings.dmxBrainColorSource

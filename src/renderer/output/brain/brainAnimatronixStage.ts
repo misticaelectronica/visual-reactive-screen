@@ -24,6 +24,8 @@ const smoothstep = (t: number) => {
 export type AnimatronixRhythm = {
   active: boolean
   energy: number
+  // kickEnvelope del clock ritmico condiviso (brainRhythm).
+  kick?: number
 }
 
 export type AnimatronixRasterPrep = {
@@ -192,7 +194,7 @@ export function createAnimatronixStage(parent: HTMLElement): AnimatronixStage {
       let finished = false
       if (phase === 'run') {
         overlayOpacity = Math.min(1, overlayOpacity + dt / ENTRY_MS)
-        lastFrame = clock.advance(dt, rhythm.active, rhythm.energy)
+        lastFrame = clock.advance(dt, rhythm.active, rhythm.energy, rhythm.kick)
         gl.render(lastFrame, plan)
         if (lastFrame.done) {
           phase = 'out'

@@ -29,6 +29,9 @@ const LOW_REGIME_RENDERERS = new Set<BrainRendererId>([
   'dream-segmentation',
   'filter-psiche',
   'psicofantasma',
+  // CUT-OUT (PIANO-062): nel pool basso per decisione del Capo Supremo
+  // 2026-11-10 — l'economia del movimento si adatta al respiro.
+  'cut-out',
 ])
 // DELIQUESCENCE è la grammatica del Respiro Profondo: quando il regime entra
 // in `respiro-profondo` deve essere il **95% della rotazione** (Capo Supremo,
@@ -74,6 +77,8 @@ const HIGH_REGIME_SECONDARY_RENDERERS = new Set<BrainRendererId>([
   'bauhaus-morph',
   'dream-segmentation',
   'psicofantasma',
+  // CUT-OUT (PIANO-062): mazzo ordinario, non prioritario nel Respiro Alto.
+  'cut-out',
 ])
 // DELIQUESCENCE vive SOLO nel regime basso (`decompression` /
 // `respiro-profondo`), dove è la grammatica del Respiro Profondo. Fuori da
@@ -164,6 +169,7 @@ const PERSISTENT_STORY_RENDERERS = new Set<BrainRendererId>([
   'fractal-spiral-degeneration',
   'deliquescence',
   'psicofantasma',
+  'cut-out',
 ])
 // Un renderer persistente è un invariante onirico (filosofia.md §2): deve
 // durare abbastanza da farsi riconoscere come "ciò che ritorna" (minimo 2

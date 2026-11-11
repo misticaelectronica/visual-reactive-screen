@@ -31,7 +31,19 @@ export interface PsychedelImageGenerator {
     // Termini aggiunti al negative prompt per questa sola immagine
     // (`childSafetyNegativePrompt` in psichedel.ts).
     extraNegativePrompt?: string,
-  ): Promise<{ blob: Blob; durationMs: number; model?: string }>
+    // `faceCount`: volti da rifinire con `refineFaces` (PIANO-063).
+  ): Promise<{ blob: Blob; durationMs: number; model?: string; faceCount?: number }>
+  /**
+   * Seconda passata sui volti (PIANO-063): inferenza separata, da far passare
+   * dallo scheduler termico come ogni altra. `faceCount` = volti rifiniti.
+   */
+  refineFaces?(
+    blob: Blob,
+    prompt: string,
+    seed: number,
+    timeoutMs?: number,
+    extraNegativePrompt?: string,
+  ): Promise<{ blob: Blob; durationMs: number; model?: string; faceCount?: number }>
   release(): Promise<void>
   destroy(): void
 }

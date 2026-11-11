@@ -4,7 +4,8 @@ export type ImageModelPredictionType = 'epsilon' | 'v_prediction'
 export type ImageModelProfile = 'turbo' | 'quality'
 
 export type ImageModelFile = {
-  component: 'text_encoder' | 'unet' | 'vae_decoder'
+  /** `vae_encoder` e `face_detector`: soltanto per la passata sui volti (PIANO-063). */
+  component: 'text_encoder' | 'unet' | 'vae_decoder' | 'vae_encoder' | 'face_detector'
   path: string
   bytes: number
   url?: string
@@ -68,9 +69,29 @@ export const PSYCHEDEL_EXPLICIT_QUALITY_PROTOTYPE: ImageModelManifest = {
     },
     {
       component: 'vae_decoder',
-      path: 'onnx/vae_decoder.onnx',
+      // File locale, mai scaricato a runtime (deve funzionare senza rete).
+      // Origine: Zhare-AI/sd-1-5-webgpu
+      // @f17fc687a06b8cb3ee3d5ce4cb40c425ef94afe3, onnx/vae_decoder.onnx.
+      path: 'vae_decoder/model.onnx',
       bytes: 198_078_223,
-      url: 'https://huggingface.co/Zhare-AI/sd-1-5-webgpu/resolve/f17fc687a06b8cb3ee3d5ce4cb40c425ef94afe3/onnx/vae_decoder.onnx',
+      sha256: 'c4b6ca4aebff4a8850e7c92b8982c7afbcfc5c5cdd32ba66389988b92dabb300',
+    },
+    {
+      // File locale, mai scaricato a runtime. Origine: Zhare-AI/sd-1-5-webgpu
+      // @f17fc687a06b8cb3ee3d5ce4cb40c425ef94afe3, onnx/vae_encoder.onnx.
+      component: 'vae_encoder',
+      path: 'vae_encoder/model.onnx',
+      bytes: 136_760_348,
+      sha256: '313d56e981fdb5d731a3ba117e15b4cf15d86fd7ba4cc654f0fb2f24af5afdad',
+    },
+    {
+      // File locale, mai scaricato a runtime. YuNet 2023mar, OpenCV Zoo
+      // @48b10fa505aeb51fbd127fc60a5c660040e823b7, licenza MIT; ingresso
+      // fisso 1×3×640×640.
+      component: 'face_detector',
+      path: 'face_detector/face_detection_yunet_2023mar.onnx',
+      bytes: 232_589,
+      sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4',
     },
   ],
   scheduler: 'euler-discrete',

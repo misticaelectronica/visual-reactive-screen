@@ -72,6 +72,7 @@ import {
   prepareConstellationRaster,
   type ConstellationRaster,
 } from './brainStoryConstellationStage'
+import { pickAnimatedSvg } from './brainConstellationSvgNode'
 import { createDefaultBrainRendererRegistry } from './brainRendererRegistry'
 import { createBrainRendererHost } from './brainRendererHost'
 import { BrainOfflineGenerationWindow } from './brainOfflineWindow'
@@ -574,7 +575,28 @@ export function createBrainController(
   )
   container.appendChild(root)
   const animatronixStage = createAnimatronixStage(root)
-  const constellationStage = createStoryConstellationStage(root)
+  // Nodi con animazione precostituita (PIANO-065): uno degli SVG di
+  // `config/animated-svg/` a caso, mai lo stesso due volte di fila. Il testo
+  // resta in memoria dopo la prima lettura (sono pochi file).
+  const animatedSvgCache = new Map<string, string>()
+  let animatedSvgNames: string[] | null = null
+  let previousAnimatedSvg: string | null = null
+  const loadAnimatedSvg = async () => {
+    const api = window.fxOutput
+    if (!api?.listAnimatedSvgs || !api.readAnimatedSvg) return null
+    animatedSvgNames ??= await api.listAnimatedSvgs()
+    const name = pickAnimatedSvg(animatedSvgNames, previousAnimatedSvg)
+    if (!name) return null
+    previousAnimatedSvg = name
+    let text = animatedSvgCache.get(name)
+    if (text === undefined) {
+      text = await api.readAnimatedSvg(name)
+      animatedSvgCache.set(name, text)
+    }
+    brainLog('constellation', 'nodo animato pronto', { name })
+    return { name, text }
+  }
+  const constellationStage = createStoryConstellationStage(root, { loadAnimatedSvg })
   const consciousnessMotionLayer = createBrainConsciousnessMotionLayer(root)
   const unsubscribeProcessMonitor = subscribeBrainLog((entry) => {
     processHeader.textContent =
@@ -2655,6 +2677,15 @@ export function createBrainController(
     brainLog('constellation', 'STORY CONSTELLATION all\'avvio, senza raster')
   }
 
+  let sidebarsHiddenForNode = false
+  const setSidebarsHiddenForNode = (hidden: boolean) => {
+    if (hidden === sidebarsHiddenForNode) return
+    sidebarsHiddenForNode = hidden
+    const visibility = hidden ? 'hidden' : ''
+    storyElement.style.visibility = visibility
+    rasterMonitor.style.visibility = visibility
+  }
+
   const constellationFlowEnabled = () =>
     latestPayload?.settings?.storyConstellationEnabled === true && !constellationUnavailable
 
@@ -2988,13 +3019,17 @@ export function createBrainController(
       // `movementScale` già usato per Vector Morph/altri renderer via
       // `brainPresetMotionTuning` — non una taratura nuova, la stessa scala
       // di sensibilità esistente applicata anche qui.
-      const rawEnergy = (bands.low + bands.lowMid + bands.mid + bands.high) / 4
+      // Bande pesate (disp. Capo Supremo 2026-11-10, seguire di più la
+      // musica): low e lowMid portano il corpo, mid e high restano dettaglio
+      // secondario come vuole il Check Beatmatch.
+      const rawEnergy = bands.low * 0.4 + bands.lowMid * 0.35 + bands.mid * 0.15 + bands.high * 0.1
       const sensitivityScale = latestPayload?.settings
         ? brainPresetMotionTuning(latestPayload.settings).movementScale
         : 1
       const finished = animatronixStage.update(dt, {
         active: rhythm.active === true,
         energy: rawEnergy * sensitivityScale,
+        kick: rhythm.kickEnvelope,
       })
       if (finished) {
         animatronixRunning = false
@@ -3031,6 +3066,7 @@ export function createBrainController(
         window.setTimeout(() => void generateNext(), 0)
       }
     }
+    if (!constellationStage.isBusy()) setSidebarsHiddenForNode(false)
     if (constellationStage.isBusy()) {
       // Storia pronta: il suo nodo diventa il target, con la prima immagine
       // come materia della soglia d'ingresso.
@@ -3082,7 +3118,10 @@ export function createBrainController(
         ? 0
         : Math.min(100, Math.max(0, now - constellationLastNow))
       constellationLastNow = now
-      const rawEnergy = (bands.low + bands.lowMid + bands.mid + bands.high) / 4
+      // Bande pesate (disp. Capo Supremo 2026-11-10, seguire di più la
+      // musica): low e lowMid portano il corpo, mid e high restano dettaglio
+      // secondario come vuole il Check Beatmatch.
+      const rawEnergy = bands.low * 0.4 + bands.lowMid * 0.35 + bands.mid * 0.15 + bands.high * 0.1
       const sensitivityScale = latestPayload?.settings
         ? brainPresetMotionTuning(latestPayload.settings).movementScale
         : 1
@@ -3094,7 +3133,14 @@ export function createBrainController(
         perceptualPressure: perception?.signals.perceptualPressure ?? 0,
         motionProfile: latestPayload?.settings?.motionProfile,
         lowPowerMode: latestPayload?.settings?.lowPowerMode === true,
+        bands,
+        movingAverages: latestPayload?.movingAverages,
+        settings: latestPayload?.settings ?? null,
       })
+      // Dentro i nodi le sidebar si tolgono sempre (disp. Capo Supremo
+      // 2026-11-11). `visibility`, non opacità: la loro opacità resta della
+      // logica di storia/Riattivazione.
+      setSidebarsHiddenForNode(constellationStage.isInsideNode())
       if (event === 'entered' && constellationRunning) {
         constellationRunning = false
         constellationTargetStoryId = null
