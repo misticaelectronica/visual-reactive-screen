@@ -7,7 +7,7 @@ describe('Brain renderer registry', () => {
     vi.stubGlobal('__PSICOFANTASMA_AVAILABLE__', false)
     expect(createDefaultBrainRendererRegistry().ids()).toContain('psicofantasma')
   })
-  it('registra i dodici renderer Brain, inclusi PsicoFantasma e Cut-Out', () => {
+  it('registra i tredici renderer Brain, inclusi PsicoFantasma, Cut-Out e Fluid Bind', () => {
     vi.stubGlobal('__PSICOFANTASMA_AVAILABLE__', true)
     const registry = createDefaultBrainRendererRegistry()
     expect(registry.ids()).toEqual([
@@ -23,6 +23,7 @@ describe('Brain renderer registry', () => {
       'deliquescence',
       'psicofantasma',
       'cut-out',
+      'fluid-bind',
     ])
     expect(registry.get('psycho2d')?.capabilities).toEqual({
       multipleImages: true,

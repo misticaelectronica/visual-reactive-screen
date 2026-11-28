@@ -1,5 +1,5 @@
 import type { AppSettings, BrainImageQuality, MorphingAlgorithm } from '@shared/types'
-import { BRAIN_NEGATIVE_PROMPT_MAX_CHARS } from '@shared/types'
+import { BRAIN_NEGATIVE_PROMPT_MAX_CHARS, GRAMMAR_MORPHING_PRESETS } from '@shared/types'
 import { DEFAULT_BRAIN_NEGATIVE_PROMPT } from '@shared/defaults'
 import { MORPHING_PRESETS } from '@shared/morphingPresets'
 import { PSY_HYP_MORPHING_PRESETS } from '@shared/psyHypMorphingShapes'
@@ -25,6 +25,7 @@ function firstPresetIdForAlgorithm(algorithm: MorphingAlgorithm): string {
   if (algorithm === 'psy-hyp') return PSY_HYP_MORPHING_PRESETS[0]?.id ?? 'default'
   if (algorithm === 'oniric') return ONIRIC_PRESET_OPTIONS[0]?.id ?? 'default'
   if (algorithm === '2001') return SLIT_SCAN_PRESETS[0]?.id ?? 'base'
+  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil') return GRAMMAR_MORPHING_PRESETS[0].id
   return MORPHING_PRESETS[0]?.id ?? 'ritual-drift'
 }
 
@@ -32,6 +33,9 @@ function presetExistsForAlgorithm(algorithm: MorphingAlgorithm, presetId: string
   if (algorithm === 'psy-hyp') return PSY_HYP_MORPHING_PRESETS.some((preset) => preset.id === presetId)
   if (algorithm === 'oniric') return ONIRIC_PRESET_OPTIONS.some((preset) => preset.id === presetId)
   if (algorithm === '2001') return SLIT_SCAN_PRESETS.some((preset) => preset.id === presetId)
+  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil') {
+    return GRAMMAR_MORPHING_PRESETS.some((preset) => preset.id === presetId)
+  }
   return MORPHING_PRESETS.some((preset) => preset.id === presetId)
 }
 
@@ -73,7 +77,9 @@ export function VisualControls({ settings, onChange }: Props) {
         ? ONIRIC_PRESET_OPTIONS
         : morphingAlgorithm === '2001'
           ? SLIT_SCAN_PRESETS
-          : MORPHING_PRESETS
+          : morphingAlgorithm === 'black-panel-reveal' || morphingAlgorithm === 'fluid-lattice' || morphingAlgorithm === 'dust-veil'
+            ? GRAMMAR_MORPHING_PRESETS
+            : MORPHING_PRESETS
   const presetValue = presetOptions.some((preset) => preset.id === settings.morphingPresetId)
     ? settings.morphingPresetId
     : firstPresetIdForAlgorithm(morphingAlgorithm)
@@ -146,6 +152,7 @@ export function VisualControls({ settings, onChange }: Props) {
                 {isPsicoFantasmaBundled() ? 'PsicoFantasma — pareidolia artificiale' : 'PsicoFantasma — repertorio in preparazione'}
               </option>
               <option value="cut-out">Cut-Out — elementi separati</option>
+              <option value="fluid-bind">Fluid Bind — connessioni fluide (primo gate)</option>
             </select>
             {settings.brainRendererId === 'psicofantasma' && !isPsicoFantasmaBundled() && (
               <small>Prova di emersione e risposta all’audio. Riconoscimento in attesa del repertorio.</small>
@@ -210,6 +217,14 @@ export function VisualControls({ settings, onChange }: Props) {
               onChange={(e) => onChange({ showRawBufferMonitor: e.target.checked })}
             />
             <strong>Buffer grezzo</strong> — pannello delle immagini grezze a destra dell'Output
+          </label>
+          <label className="inline">
+            <input
+              type="checkbox"
+              checked={settings.showStoryPanel === true}
+              onChange={(e) => onChange({ showStoryPanel: e.target.checked })}
+            />
+            <strong>Barra della storia</strong> — testo della storia a sinistra dell'Output (spenta: resta solo il box dei log)
           </label>
           <label className="inline">
             <input
@@ -294,9 +309,12 @@ export function VisualControls({ settings, onChange }: Props) {
               }}
             >
               <option value="liquid">Liquid Morphing</option>
-              <option value="2001">2001</option>
+              <option value="2001" disabled>2001 (disattivato)</option>
               <option value="oniric">Oniric Morphing</option>
               <option value="psy-hyp">PsyHypMorphing</option>
+              <option value="black-panel-reveal">Black Panel Reveal</option>
+              <option value="fluid-lattice">Fluid Lattice Morph</option>
+              <option value="dust-veil">Dust Veil</option>
             </select>
           </label>
           <label>

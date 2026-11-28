@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { buildMorphingInterludeDeck } from './morphingRotation'
+import {
+  buildMorphingInterludeDeck,
+  buildMorphingRotationCandidates,
+  pickMorphingRotationCandidate,
+} from './morphingRotation'
+import { SLIT_SCAN_PRESETS } from './slitScanPresets'
+import { isMorphingAlgorithmEnabled } from './types'
 
 describe('morphing interlude deck', () => {
   it('estrae una variante casuale per famiglia prima di ricominciare, escludendo Liquid e 2001', () => {
@@ -28,5 +34,21 @@ describe('morphing interlude deck', () => {
     expect(buildMorphingInterludeDeck(previous, () => 0.5)).toEqual(
       buildMorphingInterludeDeck(previous, () => 0.5),
     )
+  })
+})
+
+describe('2001 disattivato, non cancellato', () => {
+  it('resta nel codice con tutti i preset ma esce dalla rotazione', () => {
+    expect(isMorphingAlgorithmEnabled('2001')).toBe(false)
+    expect(SLIT_SCAN_PRESETS.length).toBeGreaterThan(0)
+    expect(buildMorphingRotationCandidates().map((candidate) => candidate.algorithm)).not.toContain('2001')
+  })
+
+  it('la rotazione non sceglie mai il 2001, nemmeno partendo dal 2001', () => {
+    const current = { id: '2001:base', label: '2001', algorithm: '2001' as const, presetId: 'base' }
+    for (let step = 0; step < 200; step += 1) {
+      const roll = step / 200
+      expect(pickMorphingRotationCandidate(current, false, () => roll).algorithm).not.toBe('2001')
+    }
   })
 })

@@ -38,6 +38,13 @@ import {
   type SvgVisitPlan,
 } from './brainConstellationSvgNode'
 import type { BrainRhythmState } from './brainRhythm'
+import { DOMINA_CYCLE, type DominaPhase } from './brainVarcoDominaCycle'
+import {
+  createDominaPassage,
+  type DominaPassage,
+  type NetworkPostParams,
+  type PassageAudio,
+} from './brainVarcoDominaPassage'
 import {
   BASE_MIN_DISTANCE,
   CRUISE_SPEED,
@@ -134,6 +141,16 @@ const BACKGROUND: Vec3 = [0.02, 0.012, 0.016]
 const SVG_FADE_IN_MS = 300
 // Storico delle navigazioni per la regola «3 su 5»: basta il blocco corrente.
 const SVG_HISTORY_LIMIT = 20
+// VARCO DOMINA (PIANO-067). Il glitch strappa il presente mentre la rete
+// compare sopra: dissolvenza più lenta del boot, coperta dal glitch.
+const VARCO_FADE_IN_MS = 450
+// Fine del tunnel: lo stage si dissolve sopra le foto che affiorano.
+const VARCO_HANDOFF_MS = 1_800
+// Il buco nero sta oltre lo spazio delle storie (nodi entro ~600 unità dal
+// centro, nebbia a 2300): la rete si allontana e si spegne.
+const VARCO_ESCAPE_DISTANCE = 2_900
+const VARCO_HOLE_HORIZON = 110
+const VARCO_TURN_RATE = 0.9
 
 export type ConstellationRaster = {
   bitmap: ImageBitmap
@@ -186,6 +203,10 @@ export type ConstellationStageInput = {
   perceptualPressure: number
   motionProfile?: string
   lowPowerMode: boolean
+  // VARCO DOMINA (PIANO-067): fase e avanzamento letti dal ciclo
+  // dichiarativo del controller (unica sorgente di verità). Assente fuori
+  // dal varco.
+  varco?: { phase: DominaPhase; progress: number; elapsedMs: number }
 }
 
 export type ConstellationStartOptions = {
@@ -213,6 +234,13 @@ export type StoryConstellationStage = {
   // Vero dentro un nodo: dalla soglia d'ingresso, per tutta la permanenza
   // (nodo animato), fino alla fine della soglia d'uscita.
   isInsideNode(): boolean
+  // VARCO DOMINA (PIANO-067): la stessa rete diventa il luogo da cui
+  // fuggire. `startVarco` parte dalla posizione corrente se lo stage è già
+  // in volo, altrimenti dall'interno della rete; false senza WebGL.
+  startVarco(): boolean
+  // Fine del tunnel: lo stage si dissolve sopra le foto che affiorano.
+  endVarco(): void
+  isVarco(): boolean
   destroy(): void
 }
 
@@ -348,7 +376,8 @@ type Scene3d = {
 // travel: giri nella rete; enter: si punta al nodo della storia pronta e lo
 // si attraversa; handoff: la storia è partita, l'overlay si dissolve.
 // svg-inside: dentro un nodo con animazione precostituita (PIANO-065).
-type Phase = 'idle' | 'leave' | 'travel' | 'enter' | 'svg-inside' | 'handoff'
+// varco: viaggio di VARCO DOMINA (PIANO-067), sotto-fasi dal ciclo.
+type Phase = 'idle' | 'leave' | 'travel' | 'enter' | 'svg-inside' | 'handoff' | 'varco'
 
 type Threshold = {
   // story: nodo di una storia; svg: nodo con animazione precostituita.
@@ -444,6 +473,24 @@ export function createStoryConstellationStage(
   let idleDeadline: number | null = null
   let lastNow = 0
   let stalled = false
+  // VARCO DOMINA (PIANO-067).
+  let passage: DominaPassage | null = null
+  let varcoHandoff = false
+  let varcoSubphase: DominaPhase = 'off'
+  let varcoOutward: Vec3 = [0, 0, -1]
+  const escapeFrom: Vec3 = [0, 0, 0]
+  const holePosition: Vec3 = [0, 0, -2_600]
+  let escapeLength = 2_000
+  let varcoPost: NetworkPostParams | null = null
+  let varcoTunnelProgress = 0
+  let varcoAudio: PassageAudio = { active: false, energy: 0, beatPulse: 0, kick: 0, low: 0, high: 0 }
+  const projected = new THREE.Vector3()
+  let escapeArmed = false
+  let varcoFov: number | null = null
+  let varcoGlitch = 0
+  let varcoPresence = 0
+  let varcoLens = 0
+  let varcoExposure = 1
 
   const resize = () => {
     if (!gl) return
@@ -453,6 +500,7 @@ export function createStoryConstellationStage(
     gl.camera.aspect = width / Math.max(1, height)
     gl.camera.updateProjectionMatrix()
     fitRasterQuad()
+    passage?.resize(width, height)
   }
 
   // Il raster copre il quadro intero (cover), agganciato alla camera.
@@ -682,6 +730,11 @@ export function createStoryConstellationStage(
 
   const cleanup = () => {
     window.removeEventListener('resize', resize)
+    passage?.dispose()
+    passage = null
+    varcoHandoff = false
+    varcoSubphase = 'off'
+    varcoPost = null
     releaseSvgNode()
     releaseThreshold()
     target?.raster?.bitmap.close?.()
@@ -914,9 +967,9 @@ export function createStoryConstellationStage(
       lookDirection[axis] += (goal[axis] - lookDirection[axis]) * lookK
     }
     // Zoom al massimo dentro la soglia, la stessa curva all'uscita.
-    const fov = threshold
+    const fov = varcoFov ?? (threshold
       ? BASE_FOV + (MIN_FOV - BASE_FOV) * smoothstepRange(0.15, 1, thresholdT)
-      : BASE_FOV
+      : BASE_FOV)
     if (Math.abs(fov - gl.camera.fov) > 0.01) {
       gl.camera.fov = fov
       gl.camera.updateProjectionMatrix()
@@ -1092,6 +1145,12 @@ export function createStoryConstellationStage(
   // viewport di Three.js), poi ricomposte mentre il glitch decade.
   const renderFrame = (now: number) => {
     if (!gl) return
+    if (varcoPost && passage) {
+      gl.tvQuad.visible = false
+      refreshVarcoPost(varcoPost)
+      passage.renderNetwork(gl.scene, gl.camera, varcoPost, now)
+      return
+    }
     const renderer = gl.renderer
     const tvOn = glitch >= 0.02
     gl.tvQuad.visible = tvOn
@@ -1124,6 +1183,141 @@ export function createStoryConstellationStage(
     }
     renderer.setScissorTest(false)
     renderer.setViewport(0, 0, width, height)
+  }
+
+  // --- VARCO DOMINA (PIANO-067) ------------------------------------------
+
+  const audioOf = (input: ConstellationStageInput): PassageAudio => {
+    const rhythm = input.rhythm
+    const active = rhythm?.active === true
+    return {
+      active,
+      energy: active ? Math.min(1, input.energy) : 0,
+      beatPulse: active ? rhythm.beatPulse : 0,
+      kick: active ? rhythm.kickEnvelope : 0,
+      low: active ? rhythm.bandTransients.low : 0,
+      high: active ? rhythm.bandTransients.high : 0,
+    }
+  }
+
+  // Proiezione del buco nero dopo l'aggiornamento della camera.
+  const refreshVarcoPost = (post: NetworkPostParams) => {
+    post.glitch = varcoGlitch
+    post.exposure = varcoExposure
+    post.lens = varcoLens
+    post.audio = varcoAudio
+    if (!gl || varcoPresence <= 0.001) {
+      post.presence = 0
+      return
+    }
+    projected.set(holePosition[0], holePosition[1], holePosition[2]).project(gl.camera)
+    const distance = distanceBetween(cameraPosition, holePosition)
+    if (projected.z > 1 || distance < 1) {
+      post.presence = 0
+      return
+    }
+    post.hole = [(projected.x + 1) / 2, (projected.y + 1) / 2]
+    const viewHeight = 2 * Math.tan(THREE.MathUtils.degToRad(gl.camera.fov / 2)) * distance
+    post.holeRadius = VARCO_HOLE_HORIZON / Math.max(1e-3, viewHeight)
+    post.presence = varcoPresence
+  }
+
+  const navigateVarco = (dtMs: number, sub: DominaPhase, progress: number, audio: PassageAudio) => {
+    const dtS = dtMs / 1000
+    varcoGlitch = 0
+    varcoPresence = 0
+    varcoExposure = 1
+    varcoLens = 0
+    if (sub === 'glitch' || sub === 'network') {
+      // Brain si ritrova nella rete e punta verso l'esterno.
+      escapeArmed = false
+      varcoFov = null
+      if (sub === 'glitch') {
+        varcoGlitch = (1 - progress) ** 1.2 * (0.85 + 0.3 * audio.kick)
+        glitch = varcoGlitch
+      }
+      cameraDirection = steerDirection(cameraDirection, varcoOutward, VARCO_TURN_RATE * dtS)
+      const boost = sub === 'network' ? 1 + 0.8 * progress : 1
+      for (let axis = 0; axis < 3; axis++) cameraPosition[axis] += cameraDirection[axis] * CRUISE_SPEED * boost * dtS
+      return
+    }
+    if (sub !== 'escape' && sub !== 'black-hole') return
+    if (!escapeArmed) {
+      // Traiettoria di fuga a tempo, lungo la direzione raggiunta: niente
+      // inseguimento di un bersaglio, quindi nessuna sterzata a scatti.
+      escapeArmed = true
+      escapeFrom.splice(0, 3, ...cameraPosition)
+      const length = Math.hypot(...cameraDirection) || 1
+      varcoOutward = [cameraDirection[0] / length, cameraDirection[1] / length, cameraDirection[2] / length]
+      for (let axis = 0; axis < 3; axis++) {
+        holePosition[axis] = escapeFrom[axis] + varcoOutward[axis] * VARCO_ESCAPE_DISTANCE
+      }
+      escapeLength = VARCO_ESCAPE_DISTANCE - VARCO_HOLE_HORIZON * 0.9
+      passage?.placeAccretion([...holePosition], [...varcoOutward])
+      // La regione oltre le storie resta leggibile fino al buco nero.
+      if (gl) {
+        gl.fog.near = 600
+        gl.fog.far = 5_200
+      }
+    }
+    const escapeMs = DOMINA_CYCLE.escape.durationMs ?? 1
+    const holeMs = DOMINA_CYCLE['black-hole'].durationMs ?? 1
+    const totalMs = escapeMs + holeMs
+    const u = sub === 'escape' ? (progress * escapeMs) / totalMs : (escapeMs + progress * holeMs) / totalMs
+    // Velocità iniziale ≈ quella raggiunta nella rete, poi accelerazione.
+    const linear = Math.max(0.05, Math.min(0.6, (CRUISE_SPEED * 1.8 * totalMs) / 1000 / escapeLength))
+    const travelled = escapeLength * (linear * u + (1 - linear) * u ** 3)
+    cameraDirection = [...varcoOutward]
+    for (let axis = 0; axis < 3; axis++) cameraPosition[axis] = escapeFrom[axis] + varcoOutward[axis] * travelled
+    if (sub === 'escape') {
+      varcoFov = BASE_FOV + 16 * smoothstepRange(0.3, 1, progress)
+      varcoPresence = smoothstepRange(0.35, 1, progress)
+      varcoLens = 0.5 + 0.3 * progress
+    } else {
+      // La camera precipita: la visuale si stringe sull'orizzonte.
+      varcoFov = BASE_FOV + 16 - 22 * smoothstepRange(0, 1, progress)
+      varcoPresence = 1
+      varcoLens = 0.8 + 0.7 * progress
+      varcoExposure = 1 - smoothstepRange(0.82, 1, progress)
+    }
+    passage?.updateAccretion(dtMs, varcoPresence, audio)
+  }
+
+  const updateVarco = (dt: number, now: number, input: ConstellationStageInput): null => {
+    varcoAudio = audioOf(input)
+    const sub = input.varco?.phase ?? varcoSubphase
+    const progress = input.varco?.progress ?? 1
+    varcoSubphase = sub
+    if (varcoHandoff) {
+      overlayOpacity = Math.max(0, overlayOpacity - dt / VARCO_HANDOFF_MS)
+      varcoTunnelProgress += dt / (DOMINA_CYCLE.tunnel.durationMs ?? 1)
+      passage?.renderTunnel(dt, { progress: varcoTunnelProgress, exposure: 1, audio: varcoAudio }, now)
+      overlay.style.opacity = String(overlayOpacity * overlayOpacity * (3 - 2 * overlayOpacity))
+      if (overlayOpacity <= 0) cleanup()
+      return null
+    }
+    overlayOpacity = Math.min(1, overlayOpacity + dt / fadeInMs)
+    if (sub === 'tunnel') {
+      varcoPost = null
+      varcoTunnelProgress = progress
+      // Dal nero dell'orizzonte alla materia del tunnel.
+      const exposure = smoothstepRange(0, 0.08, progress)
+      passage?.renderTunnel(dt, { progress, exposure, audio: varcoAudio }, now)
+    } else {
+      navigateVarco(dt, sub, progress, varcoAudio)
+      varcoPost ??= {
+        glitch: 0,
+        hole: [0.5, 0.5],
+        holeRadius: 0.05,
+        presence: 0,
+        lens: 0,
+        exposure: 1,
+        audio: varcoAudio,
+      }
+      draw(now, dt, input)
+    }
+    overlay.style.opacity = String(overlayOpacity * overlayOpacity * (3 - 2 * overlayOpacity))
+    return null
   }
 
   return {
@@ -1180,7 +1374,7 @@ export function createStoryConstellationStage(
     setTarget(storyId, raster, options) {
       // Durante una visita a un nodo animato la storia pronta si accetta: ci
       // si entra alla fine del giro successivo.
-      if (phase === 'idle' || phase === 'handoff' || (phase === 'enter' && threshold?.kind !== 'svg')) {
+      if (phase === 'idle' || phase === 'handoff' || phase === 'varco' || (phase === 'enter' && threshold?.kind !== 'svg')) {
         raster?.bitmap.close?.()
         return false
       }
@@ -1205,7 +1399,17 @@ export function createStoryConstellationStage(
       // era fermato: niente balzo in avanti per recuperare il tempo perso.
       const dt = Math.max(0, Math.min(MAX_FRAME_STEP_MS, dtMs))
       stalled = dtMs > STALL_THRESHOLD_MS
-      if (stalled) glitch = 1
+      // VARCO DOMINA: il glitch è quello del varco, mai quello dei fermi.
+      if (phase === 'varco') {
+        glitch = 0
+        return updateVarco(dt, now, input)
+      }
+      // Nessun glitch entrando o stando in un nodo animato (disp. Capo
+      // Supremo 2026-11-15: «quel glitch è troppo forte [...] o lo togli del
+      // tutto»): il montaggio dell'SVG causa proprio lì un fermo dei frame.
+      const insideSvgNode = phase === 'svg-inside' || (phase === 'enter' && threshold?.kind === 'svg')
+      if (insideSvgNode) glitch = 0
+      else if (stalled) glitch = 1
       else glitch *= Math.exp(-Math.max(0, dtMs) / GLITCH_DECAY_MS)
       let event: 'entered' | null = null
       if (phase === 'handoff') {
@@ -1227,7 +1431,6 @@ export function createStoryConstellationStage(
           energy: input.energy,
           regime: input.regime,
           lowPowerMode: input.lowPowerMode,
-          stalled,
         })
       }
       // Con l'SVG che copre tutto il quadro la rete non si disegna (Check
@@ -1242,12 +1445,91 @@ export function createStoryConstellationStage(
     },
 
     isCovering() {
-      return phase !== 'idle' && phase !== 'handoff' && overlayOpacity >= 1
+      return phase !== 'idle' && phase !== 'handoff' && !varcoHandoff && overlayOpacity >= 1
     },
 
     isInsideNode() {
       if (phase === 'svg-inside') return true
       return (phase === 'enter' || phase === 'leave') && threshold !== null && thresholdT > 0.15
+    },
+
+    startVarco() {
+      const builtNow = !gl
+      if (!gl) {
+        cleanup()
+        try {
+          gl = build(lowPowerAtStart)
+        } catch {
+          cleanup()
+          return false
+        }
+        pulseField = createPulseField(getConstellationStore().nodes.length)
+        window.addEventListener('resize', resize)
+        activity = 0
+        overlay.style.display = 'block'
+        overlayOpacity = 0
+        // Dal bordo della rete, in movimento verso il suo interno: il viaggio
+        // la attraversa tutta prima di uscirne dalla parte opposta.
+        cameraDirection = [0.28, 0.06, -0.96]
+        cameraPosition.splice(0, 3, -0.28 * 520, -0.06 * 520, 0.96 * 520)
+        lookDirection.splice(0, 3, ...cameraDirection)
+      } else {
+        // Già in volo: si parte da dove si è, senza salto.
+        releaseSvgNode()
+        releaseThreshold()
+        target?.raster?.bitmap.close?.()
+        target = null
+        waypoint = null
+        closeNavigation()
+        overlay.style.display = 'block'
+      }
+      navigationOpen = false
+      passage?.dispose()
+      try {
+        passage = createDominaPassage((gl as Scene3d).renderer, lowPowerAtStart)
+        passage.attachAccretion((gl as Scene3d).scene)
+      } catch {
+        passage = null
+      }
+      if (!passage) {
+        // Senza render target il varco non si apre; lo stage resta com'era.
+        if (builtNow) cleanup()
+        return false
+      }
+      resize()
+      // Verso l'esterno attraversando la rete: la camera passa fra i nodi
+      // (che scorrono ai lati) ed esce dalla parte opposta (brief §6).
+      const radial = Math.hypot(cameraPosition[0], cameraPosition[1], cameraPosition[2])
+      const out: Vec3 = radial > 40
+        ? [-cameraPosition[0] / radial, -cameraPosition[1] / radial, -cameraPosition[2] / radial]
+        : [...cameraDirection]
+      const blend: Vec3 = [
+        out[0] * 0.6 + cameraDirection[0] * 0.4,
+        out[1] * 0.6 + cameraDirection[1] * 0.4,
+        out[2] * 0.6 + cameraDirection[2] * 0.4,
+      ]
+      const blendLength = Math.hypot(...blend) || 1
+      varcoOutward = [blend[0] / blendLength, blend[1] / blendLength * 0.4, blend[2] / blendLength]
+      const outLength = Math.hypot(...varcoOutward) || 1
+      varcoOutward = [varcoOutward[0] / outLength, varcoOutward[1] / outLength, varcoOutward[2] / outLength]
+      fadeInMs = VARCO_FADE_IN_MS
+      varcoHandoff = false
+      varcoSubphase = 'glitch'
+      varcoPost = null
+      varcoFov = null
+      escapeArmed = false
+      varcoTunnelProgress = 0
+      phase = 'varco'
+      return true
+    },
+
+    endVarco() {
+      if (phase !== 'varco') return
+      varcoHandoff = true
+    },
+
+    isVarco() {
+      return phase === 'varco'
     },
 
     destroy() {

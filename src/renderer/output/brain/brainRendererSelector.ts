@@ -10,10 +10,12 @@ import { isPsicoFantasmaBundled } from '@shared/psicoFantasmaAvailability'
 import { classifyMorphRelation, type MorphRelationKind } from './brainRendererMorphLibrary'
 
 const FILTER_PSICHE_ID: BrainRendererId = 'filter-psiche'
-const AUTOMATICALLY_EXCLUDED_RENDERERS = new Set<BrainRendererId>([])
-const STORY_CYCLE_EXCLUDED_RENDERERS = new Set<BrainRendererId>([
-  'print2d',
-])
+// FLUID BIND (PIANO-066): primo gate tecnico e percettivo, solo selezione
+// manuale. L'ingresso nella rotazione e nei pool di regime è una decisione
+// di perimetro del Capo Supremo, da prendere dopo il collaudo.
+const AUTOMATICALLY_EXCLUDED_RENDERERS = new Set<BrainRendererId>(['fluid-bind'])
+// Print2D è nella rotazione story-cycle ordinaria (disp. Capo Supremo
+// 2026-11-28): prima era escluso e compariva solo durante la Riattivazione.
 // PIANO-040 (brief collettivo, terzo collaudo; rinominato per il brief
 // "due assi" del 2026-08-28): il regime basso (`decompression`/
 // `respiro-profondo`) è una whitelist, non una blacklist. Solo questi
@@ -43,6 +45,12 @@ const LOW_REGIME_DOMINANT_SHARE = 0.95
 const REGIME_EXCLUDED_RENDERERS = new Set<BrainRendererId>(
   BRAIN_RENDERER_IDS.filter((id) => !LOW_REGIME_RENDERERS.has(id)),
 )
+// DELIQUESCENCE solo nel Respiro Profondo (disp. Capo Supremo 2026-11-28):
+// in Decompressione il pool basso resta lo stesso, senza DELIQUESCENCE.
+const DECOMPRESSION_EXCLUDED_RENDERERS = new Set<BrainRendererId>([
+  ...REGIME_EXCLUDED_RENDERERS,
+  'deliquescence',
+])
 
 // --- Pool proprio del RESPIRO ALTO (Item 4) ---------------------------------
 //
@@ -56,8 +64,8 @@ const REGIME_EXCLUDED_RENDERERS = new Set<BrainRendererId>(
 //  - COMPATIBILI NON PRIORITARI: restano eleggibili ma passano dopo i
 //    prioritari — compaiono solo quando il mazzo dei prioritari è esaurito,
 //    rari, non esclusi.
-//  - Print2D non è in nessuno dei due: conserva il ruolo attuale (fuori
-//    story-cycle, solo Riattivazione).
+//  - Print2D è fra i compatibili non prioritari (disp. Capo Supremo
+//    2026-11-28; prima era fuori da entrambi e passava per ultimo).
 //  - DELIQUESCENCE è in `DELIQUESCENCE_OUT_OF_LOW_REGIME` — escluso dal
 //    Respiro Alto, dichiarato, non emergente.
 //
@@ -79,9 +87,11 @@ const HIGH_REGIME_SECONDARY_RENDERERS = new Set<BrainRendererId>([
   'psicofantasma',
   // CUT-OUT (PIANO-062): mazzo ordinario, non prioritario nel Respiro Alto.
   'cut-out',
+  // Print2D: disp. Capo Supremo 2026-11-28.
+  'print2d',
 ])
-// DELIQUESCENCE vive SOLO nel regime basso (`decompression` /
-// `respiro-profondo`), dove è la grammatica del Respiro Profondo. Fuori da
+// DELIQUESCENCE vive SOLO nel `respiro-profondo` (dal 2026-11-28 è escluso
+// anche dalla `decompression`, vedi `DECOMPRESSION_EXCLUDED_RENDERERS`). Fuori da
 // lì è escluso per costruzione — dichiarato, non emergente — in tutti e tre
 // gli altri regimi, per tre ragioni distinte che restano distinte:
 //  - `respiro-alto`: la sua grammatica non è quella di questo asse;
@@ -108,11 +118,13 @@ function excludedForRegime(
   regime: BrainBioRegime,
   frameRenderMode?: ImageRenderMode,
 ): ReadonlySet<BrainRendererId> {
-  const excluded = regime === 'decompression' || regime === 'respiro-profondo'
+  const excluded = regime === 'respiro-profondo'
     ? REGIME_EXCLUDED_RENDERERS
+    : regime === 'decompression'
+    ? DECOMPRESSION_EXCLUDED_RENDERERS
     // `respiro-alto`, `unresolved` e `pressurized`: fuori dal regime basso
-    // DELIQUESCENCE non è eleggibile. `AUTOMATICALLY_EXCLUDED_RENDERERS` è
-    // oggi vuoto ma resta nell'unione: se un giorno si popola deve valere
+    // DELIQUESCENCE non è eleggibile. `AUTOMATICALLY_EXCLUDED_RENDERERS`
+    // (oggi solo FLUID BIND, PIANO-066) resta nell'unione: deve valere
     // anche qui.
     : new Set<BrainRendererId>([
       ...AUTOMATICALLY_EXCLUDED_RENDERERS,
@@ -133,8 +145,8 @@ function regimePreferenceRank(
   if (regime !== 'respiro-alto') return 0
   if (HIGH_REGIME_PRIORITY_RENDERERS.has(id)) return 0
   if (HIGH_REGIME_SECONDARY_RENDERERS.has(id)) return 1
-  // Fuori dal pool del Respiro Alto (es. Print2D nella rotazione a tempo):
-  // eleggibile ma ultimo, dopo prioritari e compatibili.
+  // Fuori dal pool del Respiro Alto: eleggibile ma ultimo, dopo prioritari
+  // e compatibili.
   return 2
 }
 // Bauhaus Morph e Materia Morph preparano il materiale visivo analizzando
@@ -326,16 +338,12 @@ export class BrainRendererSelector {
   }
 
   private storyCycleIds(): BrainRendererId[] {
-    // Print2D è escluso dalla rotazione story-cycle normale, ma durante
-    // la Riattivazione (PIANO-034) deve girare — è l'unico momento in cui
-    // compare, per costruzione, non per eccezione occasionale.
     const boosted = this.getBoostHint?.() ?? false
-    const storyCycleExcluded = boosted ? AUTOMATICALLY_EXCLUDED_RENDERERS : STORY_CYCLE_EXCLUDED_RENDERERS
     // L'esclusione per regime NON dipende da `boosted`: il regime vince
     // sempre sull'evento tecnico (brief §13/§14 della nota Visual), a
     // differenza del filtro pressione GPU qui sotto.
     const regimeExcluded = this.currentlyExcluded()
-    const excluded = new Set<BrainRendererId>([...storyCycleExcluded, ...regimeExcluded])
+    const excluded = new Set<BrainRendererId>([...AUTOMATICALLY_EXCLUDED_RENDERERS, ...regimeExcluded])
     const enabled = this.availableIds.filter((id) => !excluded.has(id))
     const base = enabled.length > 0 ? enabled : this.automaticIds()
     // Segnalato dal Capo Supremo (log reali): durante la Riattivazione il

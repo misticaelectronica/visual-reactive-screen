@@ -73,6 +73,30 @@ import {
   type ConstellationRaster,
 } from './brainStoryConstellationStage'
 import { pickAnimatedSvg } from './brainConstellationSvgNode'
+import {
+  DOMINA_CYCLE,
+  DOMINA_DATE_OVERLAY_SUSPENDED,
+  DOMINA_PASSAGE_PHASES,
+  createDominaCycle,
+  type DominaPhase,
+} from './brainVarcoDominaCycle'
+
+// Tempo dall'apertura del varco, sommando le fasi di viaggio già concluse.
+function passageElapsedOf(phase: DominaPhase, elapsedInPhaseMs: number): number {
+  let total = elapsedInPhaseMs
+  for (const item of DOMINA_PASSAGE_PHASES) {
+    if (item === phase) break
+    total += DOMINA_CYCLE[item].durationMs ?? 0
+  }
+  return total
+}
+import {
+  createDominaHud,
+  createDominaPhotoLibrary,
+  createDominaTrack,
+  type DominaHud,
+  type DominaTrack,
+} from './brainVarcoDomina'
 import { createDefaultBrainRendererRegistry } from './brainRendererRegistry'
 import { createBrainRendererHost } from './brainRendererHost'
 import { BrainOfflineGenerationWindow } from './brainOfflineWindow'
@@ -438,6 +462,46 @@ export function createBrainController(
     onlineInputElement,
     processMonitor,
   )
+  // Barra della storia disattivabile (disp. Capo Supremo 2026-11-28, spenta
+  // di default): da spenta resta solo il box dei log in basso a sinistra,
+  // sempre visibile, staccato dalla barra (che si dissolve con la storia).
+  const processDock = document.createElement('div')
+  processDock.dataset.brainProcessDock = 'true'
+  Object.assign(processDock.style, {
+    position: 'absolute',
+    left: '0',
+    bottom: '12px',
+    zIndex: '3',
+    width: 'min(310px, 23vw)',
+    height: 'clamp(118px, 18vh, 168px)',
+    display: 'flex',
+    flexDirection: 'column',
+    pointerEvents: 'none',
+    fontFamily: '"SFMono-Regular", "IBM Plex Mono", "Courier New", monospace',
+    fontSize: 'clamp(14px, 0.95vw, 17px)',
+    fontWeight: '500',
+    letterSpacing: '0.035em',
+    textShadow: '0 0 4px rgba(84,255,115,0.28)',
+    opacity: '0.4',
+  })
+  let storyPanelShown: boolean | null = null
+  const applyStoryPanelSetting = (show: boolean) => {
+    if (show === storyPanelShown) return
+    storyPanelShown = show
+    if (show) {
+      processMonitor.style.margin = '9px -4px -5px'
+      processMonitor.style.flex = '0 0 clamp(118px, 18vh, 168px)'
+      storyElement.append(processMonitor)
+      storyElement.style.display = 'flex'
+      processDock.style.display = 'none'
+    } else {
+      processMonitor.style.margin = '0'
+      processMonitor.style.flex = '1 1 auto'
+      processDock.append(processMonitor)
+      storyElement.style.display = 'none'
+      processDock.style.display = 'flex'
+    }
+  }
   const statusElement = document.createElement('div')
   Object.assign(statusElement.style, {
     position: 'absolute',
@@ -568,11 +632,14 @@ export function createBrainController(
     svgHost,
     edgeSoftener,
     storyElement,
+    processDock,
     rasterMonitor,
     currentImageCaption,
     statusElement,
     paletteIndicator,
   )
+  // Default spento finché non arriva il primo stato con le impostazioni.
+  applyStoryPanelSetting(false)
   container.appendChild(root)
   const animatronixStage = createAnimatronixStage(root)
   // Nodi con animazione precostituita (PIANO-065): uno degli SVG di
@@ -597,6 +664,27 @@ export function createBrainController(
     return { name, text }
   }
   const constellationStage = createStoryConstellationStage(root, { loadAnimatedSvg })
+  // VARCO DOMINA (PIANO-067). `dominaCycle` è l'unica sorgente di verità
+  // della dimensione attiva e dell'attraversamento (nota del Vicario §2): qui
+  // sotto ci sono solo le risorse della dimensione, nessun timer del ciclo.
+  const dominaCycle = createDominaCycle()
+  const dominaApi = window.fxOutput
+  const dominaLibrary = createDominaPhotoLibrary(
+    dominaApi?.listDominaImages && dominaApi.readDominaImage
+      ? {
+          list: () => dominaApi.listDominaImages?.() ?? Promise.resolve([]),
+          read: (name) => dominaApi.readDominaImage?.(name) ?? Promise.reject(new Error('IPC assente')),
+        }
+      : null,
+  )
+  let dominaPreflight = false
+  let dominaTrack: DominaTrack | null = null
+  let dominaHud: DominaHud | null = null
+  let dominaLastNow: number | null = null
+  let dominaEntryCount = 0
+  // Dopo l'uscita non si rientra nella storia interrotta (brief §20): la rete
+  // vaga finché una storia nuova è pronta.
+  let dominaReturnWandering = false
   const consciousnessMotionLayer = createBrainConsciousnessMotionLayer(root)
   const unsubscribeProcessMonitor = subscribeBrainLog((entry) => {
     processHeader.textContent =
@@ -1892,6 +1980,11 @@ export function createBrainController(
       constellationPendingProduction = production
       return
     }
+    // Una storia finita durante VARCO DOMINA aspetta il ritorno nella rete.
+    if (dominaCycle.isActive()) {
+      nextProduction ??= production
+      return
+    }
     startProduction(production)
   }
 
@@ -2206,6 +2299,9 @@ export function createBrainController(
       // generazione continua: si resta lì finché la storia nuova è pronta.
       (revisionCycleActive && !constellationFlowEnabled()) ||
       animatronixRunning ||
+      // VARCO DOMINA (nota §8): nessuna nuova generazione né righe consumate
+      // dall'ingresso fino al ritorno nella rete.
+      dominaHoldsGeneration() ||
       // STORY CONSTELLATION con una storia già pronta: la GPU resta alla
       // navigazione (i fermi del denoising erano gli scatti, log 2026-11-06).
       (constellationRunning && (constellationPendingProduction !== null || nextProduction !== null))
@@ -2683,6 +2779,7 @@ export function createBrainController(
     sidebarsHiddenForNode = hidden
     const visibility = hidden ? 'hidden' : ''
     storyElement.style.visibility = visibility
+    processDock.style.visibility = visibility
     rasterMonitor.style.visibility = visibility
   }
 
@@ -2737,6 +2834,270 @@ export function createBrainController(
         if (ready) startProduction(ready)
       }
     })
+  }
+
+  // --- VARCO DOMINA (PIANO-067) -----------------------------------------
+
+  const dominaHoldsGeneration = () => {
+    const phase = dominaCycle.phase()
+    return phase !== 'off' && phase !== 'return'
+  }
+
+  const applyDominaInferenceHold = () => {
+    // Composta con le sospensioni già esistenti (ANIMATRONIX, costellazione).
+    thermalScheduler.setInferenceHold(animatronixRunning || constellationGpuHold || dominaHoldsGeneration())
+  }
+
+  const defaultRhythm = (): BrainRhythmState => options.rhythmSource?.() ?? {
+    active: false,
+    beat: false,
+    beatIndex: 0,
+    beatPhase: 0,
+    musicalPosition: 0,
+    beatPulse: 0,
+    kickEnvelope: 0,
+    beatDurationMs: 500,
+    bandTransients: SILENT_BANDS,
+  }
+
+  const createDominaPhotoTrack = (): DominaTrack =>
+    createDominaTrack(root, dominaLibrary, {
+      createHost: (container, scene, photo, getImageSources, index) =>
+        createBrainRendererHost(
+          container,
+          brainRendererRegistry,
+          {
+            scene,
+            raster: photo.raster,
+            palette: photo.palette,
+            printMode: 'living-ink',
+            getImageSources,
+            getVectorScene: async () => {
+              const source = getImageSources().find((candidate) => candidate.role === 'current')
+              if (!source) throw new Error('Fotografia corrente assente per Vector Morph')
+              return brainVectorSceneCache.get(source)
+            },
+            frameEnergy: 0.5,
+            frameIndex: index % 4,
+            frameCount: 4,
+            frameRenderMode: undefined,
+          },
+          (settings, now) => brainRendererSelector.resolve(settings, now),
+          latestPayload?.settings
+            ? brainRendererSelector.resolve(latestPayload.settings, performance.now())
+            : 'print2d',
+          () => false,
+          (id, settings, now) => brainRendererSelector.reportRendererFailure(id, settings, now),
+          getBioRegime,
+          () => brainRendererSelector.eligibleRenderers(),
+        ),
+      frameTiming: (beatDurationMs, pattern) =>
+        calculateBrainFrameTiming(beatDurationMs, getBrainRenderingConfig().timing.frameDurationMs, pattern, false),
+      pickPattern: (previous) => selectBrainFrameMorphPattern(previous),
+      smootherstep,
+    })
+
+  const beginDominaReturn = () => {
+    brainLog('domina', 'uscita da DOMINA; ritorno nella rete neurale', {
+      entry: dominaEntryCount,
+      nextStoryReady: nextProduction !== null || constellationPendingProduction !== null,
+    })
+        // La rete torna a essere il luogo di orientamento fra le storie (brief
+    // §20–21): nessuna storia ripresa, la camera cerca la prossima.
+    constellationTargetStoryId = null
+    constellationEntryKind = null
+    if (constellationStage.start({ closedStoryId: null, closingRaster: null })) {
+      constellationRunning = true
+      constellationBoot = currentProduction === null
+      dominaReturnWandering = currentProduction !== null
+      // All'avvio la rete entra solo nella storia «in attesa»: una storia
+      // finita durante DOMINA diventa quella.
+      if (constellationBoot && !constellationPendingProduction && nextProduction) {
+        constellationPendingProduction = nextProduction
+        nextProduction = null
+      }
+    } else {
+      brainWarn('domina', 'rete neurale non disponibile al ritorno; riprende il ciclo ordinario')
+    }
+    // Il ciclo generativo riparte al ritorno nella rete (nota §8).
+    applyDominaInferenceHold()
+    brainLog('domina', 'worker narrativo riattivato', { generating, nextStoryReady: nextProduction !== null })
+    if (!generating && !nextProduction) window.setTimeout(() => void generateNext(), 0)
+  }
+
+  const finishDomina = () => {
+    dominaTrack?.destroy()
+    dominaTrack = null
+    dominaHud?.destroy()
+    dominaHud = null
+    dominaLastNow = null
+    brainLog('domina', 'dimensione DOMINA chiusa; ciclo ordinario', {
+      entry: dominaEntryCount,
+      wandering: constellationStage.isBusy(),
+    })
+    if (!constellationStage.isBusy()) {
+      // Senza rete: la storia pronta parte, altrimenti si ricicla l'ultima.
+      const ready = nextProduction
+      if (ready) startProduction(ready)
+      else if (currentProduction) recycleCurrentStoryFrame()
+    }
+  }
+
+  const onDominaPhase = (phase: DominaPhase, rhythm: BrainRhythmState) => {
+    brainLog('domina', `fase ${phase}`, { entry: dominaEntryCount })
+    if (phase === 'emergence') {
+      constellationStage.endVarco()
+      currentFrameRenderMode = undefined
+      brainRendererSelector.beginStory(`domina:${dominaEntryCount}`, latestPayload?.settings)
+      const track = createDominaPhotoTrack()
+      dominaTrack = track
+      brainLog('domina', 'inizio riaffioramento', { photos: dominaLibrary.size() })
+      void track.begin(rhythm.beatDurationMs).then((ok) => {
+        if (ok || dominaTrack !== track) return
+        brainWarn('domina', 'nessuna fotografia utilizzabile; ritorno controllato nella rete')
+        if (dominaCycle.forceReturn(performance.now())) onDominaPhase('return', defaultRhythm())
+      })
+    } else if (phase === 'domina') {
+      brainLog('domina', 'riaffioramento concluso; piena presenza della memoria')
+    } else if (phase === 'return') {
+      beginDominaReturn()
+    } else if (phase === 'off') {
+      finishDomina()
+    }
+  }
+
+  const requestDominaEntry = async () => {
+    brainLog('domina', 'ingresso richiesto')
+    const animatronixBusy = () => animatronixRunning || animatronixStage.isBusy()
+    if (animatronixBusy()) {
+      // Nota §14: ANIMATRONIX resta fuori da DOMINA; interromperlo non è disposto.
+      brainWarn('domina', 'ingresso rifiutato: ANIMATRONIX in corso')
+      return
+    }
+    dominaPreflight = true
+    const check = await dominaLibrary.preflight()
+    dominaPreflight = false
+    if (destroyed) return
+    if (!check.ok) {
+      brainWarn('domina', 'VARCO DOMINA non aperto; resta il ciclo ordinario', { reason: check.reason })
+      return
+    }
+    if (animatronixBusy()) {
+      dominaLibrary.clear()
+      brainWarn('domina', 'ingresso rifiutato: ANIMATRONIX in corso')
+      return
+    }
+    if (!constellationStage.startVarco()) {
+      dominaLibrary.clear()
+      constellationTargetStoryId = null
+      brainWarn('domina', 'VARCO DOMINA non aperto: WebGL non disponibile')
+      return
+    }
+    // La Riattivazione in corso si chiude: la storia non verrà ripresa.
+    if (revisionCycleActive) {
+      revisionCycleActive = false
+      root.dataset.revisionCycleActive = 'false'
+      setBrainRevisionBoost(false)
+      pendingProductionAfterRevisionCycle = null
+    }
+    constellationTargetStoryId = null
+    constellationEntryKind = null
+    dominaEntryCount += 1
+    dominaReturnWandering = false
+    dominaLastNow = null
+    dominaCycle.toggle(performance.now())
+    const date = dominaCycle.state(performance.now()).date
+    dominaHud?.destroy()
+    dominaHud = createDominaHud(root)
+    dominaHud.setDate(DOMINA_DATE_OVERLAY_SUSPENDED ? null : date)
+    applyDominaInferenceHold()
+    brainLog('domina', 'VARCO DOMINA aperto', {
+      entry: dominaEntryCount,
+      destination: date,
+      photos: check.count,
+      worker: { generating, nextStoryReady: nextProduction !== null, inferenceHold: true },
+      fromStoryId: currentProduction?.story.id ?? null,
+    })
+  }
+
+  const toggleDomina = () => {
+    if (destroyed) return
+    if (dominaPreflight) {
+      brainLog('domina', 'doppio D ignorato: verifica delle fotografie in corso')
+      return
+    }
+    if (dominaCycle.phase() === 'off') {
+      void requestDominaEntry()
+      return
+    }
+    const result = dominaCycle.toggle(performance.now())
+    if (result === 'exit') onDominaPhase('return', defaultRhythm())
+    else brainLog('domina', 'doppio D ignorato durante l’attraversamento', { phase: dominaCycle.phase() })
+  }
+
+  // Un passo della dimensione per frame: le fasi avanzano solo qui.
+  const updateDomina = (now: number, rhythm: BrainRhythmState, bands: BandEnergies) => {
+    if (!dominaCycle.isActive()) return
+    for (const entered of dominaCycle.step(now)) {
+      if (entered === 'return') brainLog('domina', 'connessione spazio-temporale persa (conto alla rovescia a zero)')
+      onDominaPhase(entered, rhythm)
+    }
+    if (!dominaCycle.isActive()) return
+    const state = dominaCycle.state(now)
+    const passage = DOMINA_PASSAGE_PHASES.includes(state.phase)
+    dominaHud?.update({
+      date: DOMINA_DATE_OVERLAY_SUSPENDED ? 'hidden'
+        : state.phase === 'tunnel' ? 'right'
+        : state.phase === 'emergence' || state.phase === 'domina' ? 'left'
+          : 'hidden',
+      passageElapsedMs: passage ? passageElapsedOf(state.phase, state.elapsedMs) : null,
+      connectionRemainingMs: state.connectionRemainingMs,
+    })
+    const dt = dominaLastNow === null ? 0 : Math.min(100, Math.max(0, now - dominaLastNow))
+    dominaLastNow = now
+    if (state.phase !== 'return') setSidebarsHiddenForNode(state.phase !== 'glitch')
+    if (constellationStage.isVarco()) {
+      const rawEnergy = bands.low * 0.4 + bands.lowMid * 0.35 + bands.mid * 0.15 + bands.high * 0.1
+      const sensitivityScale = latestPayload?.settings
+        ? brainPresetMotionTuning(latestPayload.settings).movementScale
+        : 1
+      const perception = options.bioPerceptionSource?.()
+      constellationStage.update(dt, now, {
+        rhythm,
+        energy: rawEnergy * sensitivityScale,
+        regime: perception?.regime ?? 'unresolved',
+        perceptualPressure: perception?.signals.perceptualPressure ?? 0,
+        motionProfile: latestPayload?.settings?.motionProfile,
+        lowPowerMode: latestPayload?.settings?.lowPowerMode === true,
+        bands,
+        movingAverages: latestPayload?.movingAverages,
+        settings: latestPayload?.settings ?? null,
+        varco: { phase: state.phase, progress: state.progress, elapsedMs: state.elapsedMs },
+      })
+    }
+    if (dominaTrack && DOMINA_CYCLE[state.phase].showsPhotos) {
+      dominaTrack.update({
+        now,
+        rhythm,
+        bands,
+        movingAverages: latestPayload?.movingAverages,
+        settings: latestPayload?.settings ?? null,
+        flash: {
+          active: latestPayload?.flashActive === true,
+          intensity: latestPayload?.flashIntensity ?? 0,
+        },
+        perception: options.bioPerceptionSource?.() ?? null,
+        emergence: state.emergence,
+        presence: state.phase === 'return' ? 1 - state.progress : 1,
+        lowPowerMode: latestPayload?.settings?.lowPowerMode === true,
+        // Stesse fonti del Varco Percettivo dei raster ordinari (render()).
+        resourcePressure: imageInferenceActive || performance.now() < visualPressurePulseUntil,
+      })
+      if (dominaTrack.exhausted() && dominaCycle.forceReturn(now)) {
+        brainWarn('domina', 'materiale fotografico esaurito; ritorno controllato nella rete')
+        onDominaPhase('return', rhythm)
+      }
+    }
   }
 
   const advanceTimeline = (
@@ -2986,6 +3347,8 @@ export function createBrainController(
         !animatronixStage.isBusy() &&
         !constellationStage.isBusy() &&
         !revisionCycleActive &&
+        !dominaCycle.isActive() &&
+        !dominaPreflight &&
         performance.now() >= animatronixQuietUntil,
     )
     if (motionState.active && consciousnessMotionPausedAt === null) {
@@ -3009,6 +3372,7 @@ export function createBrainController(
       })
     }
     const timelineNow = consciousnessMotionPausedAt ?? rhythmicNow
+    updateDomina(now, rhythm, bands)
     if (animatronixStage.isBusy()) {
       const dt = animatronixLastNow === null
         ? 0
@@ -3048,7 +3412,8 @@ export function createBrainController(
       constellationEnabled &&
       !currentProduction &&
       !constellationStage.isBusy() &&
-      !constellationPendingProduction
+      !constellationPendingProduction &&
+      !dominaCycle.isActive()
     ) {
       startBootConstellation()
     }
@@ -3061,13 +3426,14 @@ export function createBrainController(
       (constellationBoot ? constellationPendingProduction !== null : nextProduction !== null)
     if (constellationNeedsGpu !== constellationGpuHold) {
       constellationGpuHold = constellationNeedsGpu
-      if (!animatronixRunning) thermalScheduler.setInferenceHold(constellationNeedsGpu)
+      if (!animatronixRunning) thermalScheduler.setInferenceHold(constellationNeedsGpu || dominaHoldsGeneration())
       if (!constellationNeedsGpu && !generating && !nextProduction && currentProduction) {
         window.setTimeout(() => void generateNext(), 0)
       }
     }
-    if (!constellationStage.isBusy()) setSidebarsHiddenForNode(false)
-    if (constellationStage.isBusy()) {
+    if (!constellationStage.isBusy() && !dominaCycle.isActive()) setSidebarsHiddenForNode(false)
+    // Durante il viaggio di VARCO DOMINA lo stage è guidato da `updateDomina`.
+    if (constellationStage.isBusy() && !constellationStage.isVarco()) {
       // Storia pronta: il suo nodo diventa il target, con la prima immagine
       // come materia della soglia d'ingresso.
       const candidate = constellationRunning ? readyEntryProduction() : null
@@ -3091,6 +3457,7 @@ export function createBrainController(
         !candidate &&
         constellationRunning &&
         !constellationBoot &&
+        !dominaReturnWandering &&
         currentProduction &&
         constellationEntryKind === null &&
         constellationTargetStoryId === null &&
@@ -3144,6 +3511,7 @@ export function createBrainController(
       if (event === 'entered' && constellationRunning) {
         constellationRunning = false
         constellationTargetStoryId = null
+        dominaReturnWandering = false
         if (constellationBoot) {
           constellationBoot = false
           const pending = constellationPendingProduction
@@ -3182,7 +3550,7 @@ export function createBrainController(
     } else {
       constellationLastNow = null
     }
-    if (!motionState.active) {
+    if (!motionState.active && !dominaCycle.isActive()) {
       advanceTimeline(
         timelineNow,
         rhythm.active === true,
@@ -3216,6 +3584,7 @@ export function createBrainController(
     const resourcePressureActive =
       !animatronixStage.isBusy() &&
       !constellationStage.isBusy() &&
+      !dominaCycle.isActive() &&
       (imageInferenceActive || now < visualPressurePulseUntil)
     currentSvg?.setResourcePressure?.(resourcePressureActive)
     outgoingSvg?.setResourcePressure?.(resourcePressureActive)
@@ -3280,7 +3649,11 @@ export function createBrainController(
     // Mentre ANIMATRONIX copre lo schermo i renderer sotto restano fermi e
     // nascosti: la GPU serve solo allo shader della fase (disp. Capo
     // Supremo 2026-09-24: "animatronix deve avere risorse").
-    const covering = animatronixStage.isCovering() || constellationStage.isCovering()
+    // In DOMINA il presente resta nascosto e fermo: dal riaffioramento al
+    // ritorno lo schermo appartiene alle foto (e poi alla rete).
+    const dominaHidesPresent = dominaCycle.isActive() && dominaCycle.phase() !== 'glitch'
+    const covering =
+      animatronixStage.isCovering() || constellationStage.isCovering() || dominaHidesPresent
     if (covering !== animatronixCovering) {
       animatronixCovering = covering
       const visibility = covering ? 'hidden' : ''
@@ -3328,6 +3701,7 @@ export function createBrainController(
       setBrainImageGenerationSettings(payload.settings)
       // Pannello «buffer grezzo» a destra: solo se attivato dal pannello.
       rasterMonitor.style.display = payload.settings?.showRawBufferMonitor === true ? '' : 'none'
+      applyStoryPanelSetting(payload.settings?.showStoryPanel === true)
       const rendererMode = payload.settings?.brainRendererMode ?? 'manual'
       if (
         currentProduction &&
@@ -3349,6 +3723,9 @@ export function createBrainController(
         receivedAt,
         performance.now(),
       )
+    },
+    toggleDomina() {
+      toggleDomina()
     },
     resumeStoryCycleAfterInterlude() {
       if (!storyCycleCompletionReported) return
@@ -3376,6 +3753,9 @@ export function createBrainController(
       psychedel.destroy()
       consciousnessMotionLayer.destroy()
       animatronixStage.destroy()
+      dominaTrack?.destroy()
+      dominaHud?.destroy()
+      dominaLibrary.clear()
       constellationStage.destroy()
       currentSvg?.destroy()
       outgoingSvg?.destroy()

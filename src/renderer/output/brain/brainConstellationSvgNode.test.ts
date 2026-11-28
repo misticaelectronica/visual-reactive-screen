@@ -2,10 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  HEADROOM_BANDS,
   SVG_DWELL_MAX_MS,
   SVG_DWELL_MIN_MS,
-  headroomEnvelope,
   pickAnimatedSvg,
   SVG_NODE_VARIANTS,
   pickNodeVariant,
@@ -15,9 +13,9 @@ import {
   planSvgVisit,
   prepareAnimatedSvgMarkup,
   psicheFilterPrimitives,
+  svgNodeColorFilter,
   psichePaletteFromHue,
   shiftAnimationBegins,
-  shouldBurstHeadroom,
   SVG_FADE_OUT_MS,
   svgExitDue,
   svgClockRate,
@@ -174,32 +172,6 @@ describe('animazione a ritmo', () => {
   })
 })
 
-describe('glitch Max Headroom', () => {
-  it('scatta su un beat forte a inizio battuta, non su ogni colpo', () => {
-    expect(shouldBurstHeadroom(8, 0.6, null, 'techno')).toBe(true)
-    expect(shouldBurstHeadroom(9, 0.6, 8, 'techno')).toBe(false)
-    expect(shouldBurstHeadroom(10, 0.6, 8, 'techno')).toBe(false)
-    expect(shouldBurstHeadroom(12, 0.2, 8, 'techno')).toBe(false)
-  })
-
-  it('un picco lo accende anche fuori battuta, mai sul beat seguente', () => {
-    expect(shouldBurstHeadroom(13, 0.9, 8, 'dub')).toBe(true)
-    expect(shouldBurstHeadroom(14, 0.95, 13, 'dub')).toBe(false)
-  })
-
-  it('in ambient la battuta è di 8', () => {
-    expect(shouldBurstHeadroom(4, 0.6, null, 'ambient')).toBe(false)
-    expect(shouldBurstHeadroom(8, 0.6, null, 'ambient')).toBe(true)
-  })
-
-  it('pieno, poi cala, poi spento', () => {
-    expect(headroomEnvelope(0)).toBe(1)
-    expect(headroomEnvelope(400)).toBe(1)
-    expect(headroomEnvelope(625)).toBeCloseTo(0.5, 2)
-    expect(headroomEnvelope(900)).toBe(0)
-  })
-})
-
 describe('filtri di Filter Psiche come filtro SVG', () => {
   const palette = psichePaletteFromHue(0.3)
 
@@ -240,6 +212,24 @@ describe('sfondo scuro', () => {
     }
   })
 
+  it('il nero puro resta nero (tabella a 0) e il colore riparte subito sopra', () => {
+    for (const variant of SVG_NODE_VARIANTS) {
+      const markup = psicheFilterPrimitives(variant, psichePaletteFromHue(0.4))
+      const tables = [...markup.matchAll(/tableValues="([^"]+)"/g)].map((m) => m[1].split(' ').map(Number))
+      tables.forEach((values) => {
+        expect(values[0]).toBe(0)
+        expect(Math.max(...values)).toBeGreaterThan(0.2)
+      })
+    }
+  })
+
+  it('il filtro CSS non contiene inversione e non abbassa il contrasto', () => {
+    const filter = svgNodeColorFilter({ hueDegrees: 30, contrast: 0.7, saturation: 1.4, brightness: 1.1 })
+    expect(filter).not.toContain('invert')
+    expect(filter).toContain('contrast(1.000)')
+    expect(svgNodeColorFilter({ hueDegrees: 0, contrast: 1.3, saturation: 1, brightness: 1 })).toContain('contrast(1.300)')
+  })
+
   it('alterna le varianti senza ripetere', () => {
     expect(pickNodeVariant('acid-duotone', () => 0)).toBe('thermal-dream')
     expect(pickNodeVariant('thermal-dream', () => 0.9)).toBe('acid-duotone')
@@ -254,8 +244,8 @@ describe('preparazione del markup', () => {
     '<rect id="r" width="100" height="50"><animate attributeName="x" dur="10s" values="0;10;0" repeatCount="indefinite"/></rect>' +
     '<circle r="5"/></svg>'
 
-  it('avvolge il contenuto nel gruppo filtrato e aggiunge le bande del glitch', () => {
-    const prepared = prepareAnimatedSvgMarkup(sample, 'acid-duotone', psichePaletteFromHue(0.1), HEADROOM_BANDS)
+  it('avvolge il contenuto nel gruppo filtrato, senza bande di glitch', () => {
+    const prepared = prepareAnimatedSvgMarkup(sample, 'acid-duotone', psichePaletteFromHue(0.1))
     expect(prepared).not.toBeNull()
     const svg = prepared!.svg
     expect(prepared!.viewBox).toEqual([0, 0, 100, 50])
@@ -266,13 +256,13 @@ describe('preparazione del markup', () => {
     // L'animazione resta sul suo elemento.
     expect(svg.querySelector('#r animate')).not.toBeNull()
     expect(svg.querySelector('defs #mrs-node-psiche')).not.toBeNull()
-    const tears = svg.querySelector('[data-mrs-headroom]')
-    expect(tears?.getAttribute('display')).toBe('none')
-    expect(tears?.querySelectorAll('use')).toHaveLength(HEADROOM_BANDS)
+    // Disp. Capo Supremo 2026-11-15: nessun glitch dentro il nodo.
+    expect(svg.querySelector('[data-mrs-headroom]')).toBeNull()
+    expect(svg.querySelector('use')).toBeNull()
   })
 
   it('rifiuta un file che non è un SVG', () => {
-    expect(prepareAnimatedSvgMarkup('<html></html>', 'acid-duotone', psichePaletteFromHue(0), 2)).toBeNull()
+    expect(prepareAnimatedSvgMarkup('<html></html>', 'acid-duotone', psichePaletteFromHue(0))).toBeNull()
   })
 
   it('prepara gli SVG veri di config/animated-svg', () => {
@@ -284,7 +274,6 @@ describe('preparazione del markup', () => {
         readFileSync(path.join(directory, name), 'utf8'),
         'thermal-dream',
         psichePaletteFromHue(0.5),
-        2,
       )
       expect(prepared, name).not.toBeNull()
       expect(prepared!.viewBox[2]).toBeGreaterThan(0)

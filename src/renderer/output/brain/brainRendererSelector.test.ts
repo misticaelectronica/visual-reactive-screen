@@ -25,6 +25,31 @@ it('allows manual PsicoFantasma preview without introducing it into either autom
   }
 })
 
+it('FLUID BIND (PIANO-066, primo gate) resta solo manuale: mai in rotazione, ciclo storia o rete di sicurezza', () => {
+  for (const regime of ['unresolved', 'respiro-alto', 'pressurized', 'decompression', 'respiro-profondo'] as const) {
+    for (const boosted of [false, true]) {
+      const selector = new BrainRendererSelector(
+        BRAIN_RENDERER_IDS, 'filter-psiche', Math.random, () => false, () => boosted,
+        () => regime, () => 'standard',
+      )
+      expect(selector.eligibleRenderers(), `${regime} ${boosted}`).not.toContain('fluid-bind')
+      const automatic = { ...DEFAULT_SETTINGS, brainRendererMode: 'story-cycle' as const }
+      selector.beginStory(`fluid-${regime}-${boosted}`, automatic)
+      for (let frame = 0; frame < 40; frame++) {
+        expect(selector.resolve(automatic, frame)).not.toBe('fluid-bind')
+        selector.advanceStoryRenderer(`fluid-${regime}-${boosted}`, automatic, frame)
+      }
+      const rotation = { ...DEFAULT_SETTINGS, brainRendererMode: 'rotation' as const }
+      for (let frame = 0; frame < 40; frame++) {
+        expect(selector.resolve(rotation, 1_000 + frame * 60_000)).not.toBe('fluid-bind')
+      }
+    }
+  }
+  const manual = new BrainRendererSelector(BRAIN_RENDERER_IDS, 'filter-psiche')
+  expect(manual.resolve({ ...DEFAULT_SETTINGS, brainRendererMode: 'manual', brainRendererId: 'fluid-bind' }, 0))
+    .toBe('fluid-bind')
+})
+
 describe('BrainRendererSelector.eligibleRenderers — base per la rete di sicurezza al failure', () => {
   it('mantiene PsicoFantasma eleggibile in tutti e quattro i regimi', () => {
     for (const regime of [
@@ -41,7 +66,7 @@ describe('BrainRendererSelector.eligibleRenderers — base per la rete di sicure
     }
   })
 
-  it('rispetta whitelist di regime, esclusione story-cycle di Print2D e filtro pressione', () => {
+  it('rispetta whitelist di regime e filtro pressione', () => {
     const low = new BrainRendererSelector(
       BRAIN_RENDERER_IDS, 'filter-psiche', Math.random, () => false, () => false,
       () => 'decompression',
@@ -50,7 +75,8 @@ describe('BrainRendererSelector.eligibleRenderers — base per la rete di sicure
     expect(eligibleLow).not.toContain('print2d')
     expect(eligibleLow).not.toContain('psycho2d') // fuori dalla whitelist del regime basso
     expect(eligibleLow).toContain('filter-psiche')
-    expect(eligibleLow).toContain('deliquescence')
+    // DELIQUESCENCE solo nel Respiro Profondo (Capo Supremo 2026-11-28).
+    expect(eligibleLow).not.toContain('deliquescence')
 
     const underPressure = new BrainRendererSelector(
       BRAIN_RENDERER_IDS, 'filter-psiche', Math.random, () => true, () => false,
@@ -161,16 +187,9 @@ describe('selectBrainRendererHoldFrames — boost del Ciclo di Revisione', () =>
 describe('BrainRendererSelector — Riattivazione (boost)', () => {
   const ids = ['print2d', 'filter-psiche', 'vector-morph', 'psycho2d', 'bauhaus-morph'] as const
 
-  it('senza boost Print2D non compare mai nella storia', () => {
+  it('senza boost Print2D è nella rotazione ordinaria (Capo Supremo 2026-11-28)', () => {
     const selector = new BrainRendererSelector(ids, 'filter-psiche', Math.random, () => false, () => false)
-    const settings = { ...DEFAULT_SETTINGS, brainRendererMode: 'story-cycle' as const }
-    selector.beginStory('story-1', settings)
-    const visited = new Set([selector.resolve(settings, 0)])
-    for (let frame = 1; frame < 4; frame += 1) {
-      selector.advanceStoryRenderer('story-1', settings, frame)
-      visited.add(selector.resolve(settings, frame))
-    }
-    expect(visited.has('print2d')).toBe(false)
+    expect(selector.eligibleRenderers()).toContain('print2d')
   })
 
   it('con boost (Riattivazione) tutti i renderer compaiono, incluso Print2D, anche su una storia lunga', () => {
@@ -554,7 +573,6 @@ describe('Brain renderer selector', () => {
     }
 
     expect(new Set(visited).size).toBeGreaterThan(1)
-    expect(visited).not.toContain('print2d')
     expect(visited).toContain('psycho2d')
   })
 
@@ -652,6 +670,7 @@ describe('Brain renderer selector', () => {
       }
     }
     const activeRenderers = [
+      'print2d',
       'psycho2d',
       'vector-morph',
       'material-morph',
@@ -660,10 +679,9 @@ describe('Brain renderer selector', () => {
     ]
     for (const id of activeRenderers) {
       const share = (frameCounts.get(id) ?? 0) / totalFrames
-      expect(share).toBeGreaterThan(0.1)
+      expect(share).toBeGreaterThan(0.05)
       expect(share).toBeLessThan(0.3)
     }
-    expect(frameCounts.get('print2d') ?? 0).toBe(0)
   })
 
   it('garantisce almeno un cambio di renderer dentro ogni storia da 4 fotogrammi', () => {
@@ -920,7 +938,7 @@ describe('RESPIRO ALTO — hold e pool proprio (Item 4)', () => {
     'vector-morph',
     'filter-psiche',
   ])
-  const highSecondary = new Set(['material-morph', 'bauhaus-morph', 'dream-segmentation'])
+  const highSecondary = new Set(['material-morph', 'bauhaus-morph', 'dream-segmentation', 'print2d'])
 
   it('fuori Riattivazione, respiro-alto usa il range persistente ordinario [2,3] — non la stretta [1,2]', () => {
     for (let index = 0; index < 20; index += 1) {
@@ -958,7 +976,7 @@ describe('RESPIRO ALTO — hold e pool proprio (Item 4)', () => {
     for (const id of visited) expect(highPriority.has(id)).toBe(true)
     for (const id of highSecondary) expect(visited.has(id)).toBe(false)
     // Nessuna esclusione dura: i compatibili restano nel mazzo, solo in coda.
-    expect(highSecondary.size).toBe(3)
+    expect(highSecondary.size).toBe(4)
   })
 
   it('durante i ricicli d\'attesa lunghi i compatibili non prioritari compaiono, ma i prioritari restano prevalenti', () => {
@@ -977,7 +995,6 @@ describe('RESPIRO ALTO — hold e pool proprio (Item 4)', () => {
     const secondaryTotal = [...highSecondary].reduce((sum, id) => sum + (counts.get(id) ?? 0), 0)
     expect(secondaryTotal).toBeGreaterThan(0) // compaiono
     expect(priorityTotal).toBeGreaterThan(secondaryTotal) // ma restano prevalenti
-    expect(counts.has('print2d')).toBe(false) // Print2D non entra nel ciclo, invariato
   })
 })
 
@@ -1025,12 +1042,9 @@ describe('RESPIRO PROFONDO — dominanza DELIQUESCENCE (Item 5)', () => {
     }
   })
 
-  it('in decompression (non protratta) DELIQUESCENCE non domina: quota vicina al pari peso del pool basso', () => {
+  it('in decompression DELIQUESCENCE non compare: vive solo nel Respiro Profondo (Capo Supremo 2026-11-28)', () => {
     const counts = share('decompression')
-    const total = [...counts.values()].reduce((a, b) => a + b, 0)
-    const deliq = counts.get('deliquescence') ?? 0
-    // eleggibile ma non dominante: ben sotto il 95%.
-    expect(deliq / total).toBeLessThan(0.5)
+    expect(counts.get('deliquescence') ?? 0).toBe(0)
   })
 
   it('DELIQUESCENCE è escluso dal Respiro Alto (dichiarato)', () => {

@@ -1157,7 +1157,7 @@ describe('Psichedel', () => {
     )
   })
 
-  it('consegna la produzione entro la deadline riusando un fotogramma già valido', async () => {
+  it('a deadline scaduta riusa fotogrammi solo dopo due immagini vere, mai una sola', async () => {
     const story = defaultStory()
     const generator = imageGenerator()
     const scenes = await new Psichedel(generator, vectorizer()).generate(
@@ -1165,9 +1165,17 @@ describe('Psichedel', () => {
       0,
     )
 
-    expect(generator.calls).toHaveLength(1)
+    // Collaudo del Capo Supremo (2026-11-21): una storia di una sola
+    // immagine copiata quattro volte non deve entrare in un nodo.
+    expect(generator.calls).toHaveLength(2)
     expect(scenes).toHaveLength(4)
-    expect(new Set(scenes.map((scene) => scene.svg))).toHaveLength(1)
+    expect(scenes.map((scene) => scene.raster)).toEqual([
+      scenes[0].raster,
+      scenes[1].raster,
+      scenes[0].raster,
+      scenes[1].raster,
+    ])
+    expect(scenes[0].raster).not.toBe(scenes[1].raster)
     expect(scenes.map((scene) => scene.frameId)).toEqual(
       story.frames.map((frame) => frame.id),
     )

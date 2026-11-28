@@ -264,6 +264,26 @@ La deroga riguarda **esclusivamente STORY CONSTELLATION**. Per questa fase
 restano applicati **Silenzio** (punto 3), **Beatmatch** (punto 4) e
 **Transizione** (punto 5).
 
+#### Eccezione Camera — VARCO DOMINA
+
+Il **Check Camera** (punto 1) **non si applica durante le fasi di
+attraversamento di VARCO DOMINA** (deroga disposta dal Vicario il 27
+novembre 2026, nota integrativa §4 in
+[`team/briefs/`](team/briefs/nota-vicario-varco-domina-2026-11-27.md), su
+brief Visual §22). È una deroga distinta da quelle di ANIMATRONIX e STORY
+CONSTELLATION, non un'estensione.
+
+Sono consentiti movimento globale della camera, navigazione
+tridimensionale, accelerazione prospettica, zoom, avvicinamento e
+attraversamento, deformazione spaziale della traiettoria.
+
+La deroga riguarda **esclusivamente il viaggio di ingresso** (glitch, rete,
+fuga, buco nero, tunnel) **e il ritorno alla rete neurale**. Durante
+DOMINA le fotografie attraversano i renderer ordinari nel rispetto delle
+rispettive grammatiche; il riaffioramento agisce su opacità, sfocatura e
+riconoscibilità. Un movimento globale della fotografia richiede una
+specifica autorizzazione Visual. Restano applicabili gli altri Check.
+
 ### Three.js (decisione del Capo Supremo 2026-11-06)
 
 Three.js è accettato nel progetto: «da oggi si parte con il 3d». Il primo
@@ -405,6 +425,9 @@ Algoritmi:
 - Oniric Morphing: [`src/renderer/output/oniricMorphingCanvas.ts`](src/renderer/output/oniricMorphingCanvas.ts)
 - PsyHypMorphing: [`src/renderer/output/psyHypMorphingCanvas.ts`](src/renderer/output/psyHypMorphingCanvas.ts)
 - 2001 Morphing: [`src/renderer/output/slitScanCanvas.ts`](src/renderer/output/slitScanCanvas.ts)
+- Black Panel Reveal: [`src/renderer/output/blackPanelMorphingCanvas.ts`](src/renderer/output/blackPanelMorphingCanvas.ts) — nuova grammatica V1 (PIANO-068)
+- Fluid Lattice Morph: [`src/renderer/output/fluidLatticeMorphingCanvas.ts`](src/renderer/output/fluidLatticeMorphingCanvas.ts) — nuova grammatica V1 (PIANO-068), forma che fluisce senza soste
+- Dust Veil: [`src/renderer/output/dustVeilMorphingCanvas.ts`](src/renderer/output/dustVeilMorphingCanvas.ts) — materia granulare in masse oblique sul nero, quattro stati e quattro varianti (PIANO-069)
 
 Regole:
 
@@ -415,6 +438,7 @@ Regole:
 - Preset 2001 richiesti: `base`, `bright-dense`, `deep-dense`, `deep-dance-norwell`, `horizontal`, `parallel-slit`, `parallel-slit-ultra`, `eq-progressive`.
 - Transizioni 2001 in [`src/renderer/output/OutputApp.tsx`](src/renderer/output/OutputApp.tsx): `enter2001`, `exit2001`, `internal2001`.
 - Il renderer 2001 legge `setTransitionState()` e non deve resettare i ribbon tra preset 2001.
+- **2001 disattivato, non cancellato** (disposizione del Capo Supremo 2026-11-28): resta fuori da rotazione e scelta tramite `DISABLED_MORPHING_ALGORITHMS` in [`src/shared/types.ts`](src/shared/types.ts). Nessun morphing si cancella: codice, preset e transizioni restano.
 - Oniric ha controlli dedicati di debug/visibilita nella UI.
 - `motionProfile` governa la risposta musicale:
   - `dub`: default elastico, sub morbido, release flessibile.

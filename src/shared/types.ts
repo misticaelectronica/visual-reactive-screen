@@ -2,7 +2,7 @@ import type { DreamImageArchiveEntry } from './brain/dreamRevisionCycle'
 
 export type BandKey = 'low' | 'lowMid' | 'mid' | 'high'
 
-export type MorphingAlgorithm = 'liquid' | 'oniric' | 'psy-hyp' | '2001'
+export type MorphingAlgorithm = 'liquid' | 'oniric' | 'psy-hyp' | '2001' | 'black-panel-reveal' | 'fluid-lattice' | 'dust-veil'
 export type FlashMode = 'high' | 'mid' | 'low' | 'off'
 export type MotionProfile = 'dub' | 'techno' | 'ambient'
 
@@ -43,9 +43,25 @@ export type BrainRendererId =
   | 'deliquescence'
   | 'psicofantasma'
   | 'cut-out'
+  | 'fluid-bind'
 export type BrainRendererMode = 'manual' | 'rotation' | 'story-cycle'
 
-export const MORPHING_ALGORITHMS: MorphingAlgorithm[] = ['liquid', 'oniric', 'psy-hyp', '2001']
+export const MORPHING_ALGORITHMS: MorphingAlgorithm[] = [
+  'liquid',
+  'oniric',
+  'psy-hyp',
+  '2001',
+  // Nuove grammatiche di morphing, V1 (PIANO-068).
+  'black-panel-reveal',
+  'fluid-lattice',
+  // DUST VEIL (PIANO-069).
+  'dust-veil',
+]
+
+/** Preset unico delle grammatiche V1: la materia viene dai colori correnti. */
+export const GRAMMAR_MORPHING_PRESETS: readonly { id: string; name: string }[] = [
+  { id: 'default', name: 'Default' },
+]
 export const FLASH_MODES: FlashMode[] = ['high', 'mid', 'low', 'off']
 export const MOTION_PROFILES: MotionProfile[] = ['dub', 'techno', 'ambient']
 export const BRAIN_RENDERER_IDS: BrainRendererId[] = [
@@ -61,6 +77,7 @@ export const BRAIN_RENDERER_IDS: BrainRendererId[] = [
   'deliquescence',
   'psicofantasma',
   'cut-out',
+  'fluid-bind',
 ]
 export const BRAIN_RENDERER_MODES: BrainRendererMode[] = [
   'manual',
@@ -70,6 +87,18 @@ export const BRAIN_RENDERER_MODES: BrainRendererMode[] = [
 
 export function isMorphingAlgorithm(value: unknown): value is MorphingAlgorithm {
   return typeof value === 'string' && MORPHING_ALGORITHMS.includes(value as MorphingAlgorithm)
+}
+
+/**
+ * Algoritmi morphing disattivati per disposizione del Capo Supremo
+ * (2026-11-28: «Morphing Algoritmo 2001 da disattivare non togliere»).
+ * Codice, preset e transizioni restano; per riattivare basta togliere l'id
+ * da questo elenco.
+ */
+export const DISABLED_MORPHING_ALGORITHMS: readonly MorphingAlgorithm[] = ['2001']
+
+export function isMorphingAlgorithmEnabled(algorithm: MorphingAlgorithm): boolean {
+  return !DISABLED_MORPHING_ALGORITHMS.includes(algorithm)
 }
 
 export function isFlashMode(value: unknown): value is FlashMode {
@@ -133,6 +162,8 @@ export interface AppSettings {
   storyConstellationEnabled: boolean
   /** Pannello «PSICHEDEL // BUFFER GREZZO» a destra dell'Output. Default spento. */
   showRawBufferMonitor: boolean
+  /** Barra della storia a sinistra dell'Output. Default spento: resta solo il box dei log in basso. */
+  showStoryPanel: boolean
   brainRendererId: BrainRendererId
   brainRendererMode: BrainRendererMode
   brainRendererRotationMs: number
@@ -290,6 +321,13 @@ export const IPC_CHANNELS = {
   readBrainConfigFile: 'fx:read-brain-config-file',
   listAnimatedSvgs: 'fx:list-animated-svgs',
   readAnimatedSvg: 'fx:read-animated-svg',
+  /** Fotografie di VARCO DOMINA in `config/domina-images/` (PIANO-067). */
+  listDominaImages: 'fx:list-domina-images',
+  readDominaImage: 'fx:read-domina-image',
+  /** Control/output → main: una pressione di `D` (senza autorepeat). */
+  dominaKey: 'fx:domina-key',
+  /** Main → output: doppio `D` riconosciuto, un solo evento. */
+  dominaToggle: 'fx:domina-toggle',
   writeBrainPhrasesFile: 'fx:write-brain-phrases-file',
   saveConsciousnessMemory: 'fx:save-consciousness-memory',
   updateConsciousnessState: 'fx:update-consciousness-state',
@@ -554,6 +592,8 @@ export type PublicSessionStatus = {
 }
 
 export interface ControlApi {
+  /** VARCO DOMINA (PIANO-067): pressione di `D` con il fuoco su Control. */
+  dominaKey?: () => void
   dmxOpen: (kind: DmxInterface) => Promise<{ ok: boolean; error?: string }>
   dmxSend: (universe: Uint8Array) => Promise<{ ok: boolean; error?: string }>
   dmxClose: () => Promise<void>
@@ -605,4 +645,10 @@ export interface OutputApi {
   onPublicOnlinePhrase: (cb: (text: string) => void) => () => void
   onToggleBioOverlay: (cb: () => void) => () => void
   onBioAudioMarker: (cb: (marker: string | null) => void) => () => void
+  /** VARCO DOMINA (PIANO-067): nomi dei file in `config/domina-images/`. */
+  listDominaImages?: () => Promise<string[]>
+  readDominaImage?: (fileName: string) => Promise<Uint8Array>
+  /** Pressione di `D` con il fuoco sull'Output. */
+  dominaKey?: () => void
+  onDominaToggle?: (cb: () => void) => () => void
 }

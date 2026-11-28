@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="0 0 640 640">
+<title>Cerchio — hypnotic target</title>
+<defs>
+<linearGradient id="hypnotic-color" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9a2438"/><stop offset="0.48" stop-color="#7a1626"/><stop offset="1" stop-color="#8c2a22"/></linearGradient>
+<linearGradient id="hypnotic-accent" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2e1418"/><stop offset="0.48" stop-color="#1f0d10"/><stop offset="1" stop-color="#33171a"/></linearGradient>
+</defs>
+<rect id="background" width="640" height="640" fill="#000000"/>
+<g id="emblem">
+<circle id="outer-rim" cx="320" cy="320" r="224" fill="url(#hypnotic-accent)"/>
+<circle id="ring" cx="320" cy="320" r="191.79" fill="url(#hypnotic-color)"/>
+<circle id="core" cx="320" cy="320" r="103.95" fill="url(#hypnotic-accent)"/>
+</g>
+</svg>

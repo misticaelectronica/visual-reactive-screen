@@ -66,6 +66,7 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     animatronixEnabled: settings.animatronixEnabled === true,
     storyConstellationEnabled: settings.storyConstellationEnabled === true,
     showRawBufferMonitor: settings.showRawBufferMonitor === true,
+    showStoryPanel: settings.showStoryPanel === true,
     brainRendererId: isBrainRendererId(settings.brainRendererId)
       ? settings.brainRendererId
       : 'print2d',

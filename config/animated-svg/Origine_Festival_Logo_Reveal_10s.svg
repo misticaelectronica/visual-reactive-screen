@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1254" height="1254" viewBox="0 0 1254 1254" role="img" aria-labelledby="title description">
+  <title id="title">Origine Festival — Logo / Reveal</title>
+  <desc id="description">Origine Festival logo redrawn as vectors from the supplied artwork. The half disc opens from its flat edge, the crescent is traced from top to bottom, the green square lights up last. Stable frame, no camera motion. Seamless 10-second loop.</desc>
+  <defs>
+    <mask id="origine-disc-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="184" height="174">
+      <rect x="46" y="0" width="0" height="174" fill="#fff">
+        <animate attributeName="x" values="46;46;8;8;46;46" keyTimes="0.0000;0.0600;0.2400;0.8000;0.8000;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+        <animate attributeName="width" values="0;0;38;38;0;0" keyTimes="0.0000;0.0600;0.2400;0.8000;0.8000;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      </rect>
+    </mask>
+    <mask id="origine-arc-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="184" height="174">
+      <path d="M92.22 13.42 A71.25 71.25 0 0 1 97.17 155.06" fill="none" stroke="#fff" stroke-width="40" stroke-linecap="round" pathLength="1" stroke-dasharray="1 1" stroke-dashoffset="1">
+        <animate attributeName="stroke-dashoffset" values="1;1;0;0;1;1" keyTimes="0.0000;0.1400;0.3600;0.8000;0.8000;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      </path>
+    </mask>
+  </defs>
+  <rect width="1254" height="1254" fill="#000"/>
+  <g transform="translate(169.5 207) scale(5)">
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.0600;0.1200;0.7000;0.8400;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      <path d="M46 18.25 A83 83 0 0 0 46 150.75 Z" fill="#fff" mask="url(#origine-disc-mask)"/>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.1400;0.1800;0.7300;0.8700;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      <path d="M93.5 23.1 C95 14.5 112 13.5 122 16.5 C131 19.5 140 23.5 146 28.5 A80.5 80.5 0 0 1 143 141.5 C136 148 126 153 116 153.8 C107 154.5 101 151 99.5 145.0 A62 62 0 0 0 93.5 23.1 Z" fill="#fff" mask="url(#origine-arc-mask)"/>
+    </g>
+    <rect x="72" y="66" width="36" height="36" fill="#859B20" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.3400;0.4200;0.7900;0.9200;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      <animate attributeName="fill" values="#859B20;#859B20;#C3DE45;#859B20;#859B20" keyTimes="0.0000;0.3600;0.4200;0.5200;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+    </rect>
+    <g opacity="0" fill="none" stroke="#fff" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0.0000;0.4600;0.5400;0.6600;0.7600;1.0000" dur="10s" repeatCount="indefinite" calcMode="spline" keySplines="0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1;0.33 0 0.67 1"/>
+      <circle cx="161.5" cy="21.3" r="6.4"/>
+      <path d="M163.6 24.6 V17.9 H160.4 A1.65 1.65 0 0 0 160.4 21.2 H163.6 M161.1 21.2 L158.9 24.6"/>
+    </g>
+  </g>
+</svg>

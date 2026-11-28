@@ -1,5 +1,61 @@
 # Storico delle Sessioni di Lavoro (`session-history.md`)
 
+## SESSION-2026-11-21-NODO-UNA-IMMAGINE
+
+- Segnalazione del Capo Supremo: dentro un nodo una sola immagine, mentre
+  altri denoising risultavano completati.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Causa nel log delle 15:23: deadline della produzione con una sola
+  immagine vera → tre copie della stessa. Corretto in `psichedel.ts`
+  (copie solo con ≥ 2 immagini vere, alternate), anche nel ramo durante
+  l'inferenza.
+- 961 test verdi, typecheck, lint. Stato: da verificare dal vivo.
+
+## SESSION-2026-11-21-PIANO-066-FLUID-BIND-RISCONTRO
+
+- Riscontro del Capo Supremo: il fluido non deve ripetere il disegno della
+  figura che allunga; molte più parti in moto, all'unisono e con tempi
+  diversi.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Materia a tinta piena nel colore locale della regione (niente pixel
+  copiati); ogni legame un fascio fino a 5 filamenti a ventaglio con
+  attacchi propri; ogni colpo muove tutti i filamenti dei legami chiusi,
+  ciascuno con ritardo e durata propri; legami fino a 5.
+- Resa reale in Electron in quattro giri (pochi filamenti, righe parallele,
+  nucleo chiaro, braccio pieno); `dream-images/` ricambiata, nuovo
+  campione di 24 raster.
+- Typecheck, lint, 959 test verdi.
+- Stato finale: collaudo a schermo aperto; segnalato il numero di legami
+  (PIANO-066 §6.2 punto 6).
+
+## SESSION-2026-11-21-PIANO-066-FLUID-BIND
+
+- Ricevute la specifica Visual di FLUID BIND e la nota del Vicario che
+  autorizza il primo gate; archiviate integralmente in `team/briefs/`.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Aperto PIANO-066 (MACRO-051). Nuovo `brainFluidBindCanvas.ts`, analisi in
+  casa, registrato solo per la selezione manuale.
+- Analisi su 24 raster in tre giri: scartate le strisce (allungamento > 5),
+  nessun ponte oltre un bordo netto, vuoto minimo 4,5 celle.
+- Resa reale del controller in Electron fuori schermo su raster reali, tre
+  giri: tolta l'ombra a poligono (capi a cono), ridotto il blob all'arrivo
+  dell'impulso, riflesso solo sugli high.
+- Typecheck, lint, 957 test verdi, vite build.
+- Stato finale: prototipo consegnato; collaudo e decisioni di perimetro
+  aperti (PIANO-066 §6).
+
+## SESSION-2026-11-19-CUT-OUT-OGGETTI-SLIME
+
+- Richieste del Capo Supremo: CUT-OUT «non anima, troppo pochi oggetti»;
+  filamenti più opachi, slime, col colore dominante della zona psichedelico.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Misura su 24 raster: il filtro visi era la causa principale degli elementi
+  mancanti. Ritarati filtro visi, gruppi di colore, area minima, numero di
+  elementi e gesti, ampiezza. Filamenti riscritti come slime opaco nella
+  tinta dominante del pezzo (PIANO-062 §6).
+- Typecheck, eslint, 933 test verdi.
+- Stato finale: collaudo a schermo da eseguire.
+
 ## SESSION-2026-11-11-PIANO-065-NODI-SVG
 
 - Richiesta del Capo Supremo: nodi con animazione precostituita (3 SVG di
@@ -3261,3 +3317,166 @@ Registro cronologico delle sessioni di sviluppo e manutenzione per **Mistica Ele
   pesata per bande e `kickEnvelope` passato allo stage.
 - **Verifica**: typecheck, eslint, 900 test (4 nuovi; il test sui vortici
   fallisce senza la correzione). Collaudo a schermo da eseguire.
+
+## 2026-11-15 — Nodi animati senza glitch; CUT-OUT sfumato con colata di colore
+
+- **Richiesta**: togliere (o attenuare) il glitch entrando nei nodi con gli
+  SVG animati; in CUT-OUT contorni più sfumati e un fluido di colori
+  psichedelico dal contorno vecchio al nuovo fra i movimenti.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: `brainConstellationSvgNode.ts` senza glitch Max Headroom
+  (bande, scanline, neon, armo sul beat e sui fermi); nello stage il glitch
+  della rete resta a zero nella soglia verso un nodo animato e dentro il
+  nodo. `brainCutOutCanvas.ts`: `featherCutOutAlpha` (contorno sfumato),
+  `cutOutFluidCopies` e colate disegnate sotto i ritagli a ogni gesto.
+- **Verifica**: typecheck, eslint, 929 test verdi. Collaudo a schermo da
+  eseguire.
+- **Secondo giro (stesso giorno)**: tolto il lampo sul beat in CUT-OUT
+  (colata che nasce a zero e sale piano, massimo 0,3, 1,4–2,4 beat); SVG dei
+  nodi animati dal 75% al 50%. Test dei due moduli verdi, typecheck, eslint.
+- **Terzo giro (stesso giorno)**: in CUT-OUT la colla resta dentro la
+  sagoma del pezzo; 28 filamenti colorati (14 in low power) collegano il
+  contorno vecchio a quello nuovo e poi rientrano. Test, typecheck, eslint.
+- **Quarto giro (stesso giorno)**: CUT-OUT non muove elementi su visi
+  (stima della pelle per cella nel modulo) e i filamenti passano a 72 (32
+  in low power), sottili e sfrangiati. 931 test verdi, typecheck, eslint.
+
+## 2026-11-27 — VARCO DOMINA, prima consegna (PIANO-067)
+
+- **Richiesta**: aprire `feat/varco-domina` e realizzare VARCO DOMINA da
+  brief Visual e nota del Vicario.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: `brainVarcoDominaCycle.ts` (fonte unica del ciclo),
+  `brainVarcoDominaPassage.ts` (post-processo glitch/lente, disco, tunnel),
+  modalità varco nello stage della costellazione, `brainVarcoDomina.ts`
+  (foto, riaffioramento, data OSD), integrazione nel controller, IPC e
+  tastiera in Control/Output, `src/shared/varcoDominaKey.ts`. Deroga in
+  `agents.md`.
+- **Verifica**: 979 test verdi, typecheck, lint; resa reale in Electron
+  (banco di prova fuori repo): nessun errore shader, CPU stage < 1,5 ms per
+  frame. `pnpm build` lanciato a fine sessione.
+- **Stato finale**: `pnpm build` riuscito. Collaudo a schermo e misure GPU
+  da eseguire; in `config/domina-images/` ci sono ora 6 PNG.
+
+## 2026-11-28 — VARCO DOMINA: data, scritte, connessione (PIANO-067 §7)
+
+- **Richiesta**: data `15.06.1999 - 01:37` fra giugno e settembre;
+  «varco domina» lampeggiante ai lati entrando; dentro, in basso, «DOMINA
+  SPACE-TIME CONNECTION ACTIVE» e a destra conto alla rovescia «CONNECTION
+  LOST IN» da 20–45 s. Domanda posta sullo zero: uscita automatica.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: ciclo con connessione per ingresso (`pickDominaConnectionMs`,
+  riaffioramento al 75%, `domina → return` allo zero), data con ora,
+  `createDominaHud` al posto dell'OSD della sola data, glifi lettere.
+- **Verifica**: 982 test verdi (21 nel modulo), typecheck, lint; scritte
+  viste in Electron. Collaudo a schermo da eseguire.
+
+## 2026-11-28 — Nodi animati: fondo nero invariato (PIANO-065)
+
+- **Richiesta**: negli SVG animati il fondo nero non deve cambiare.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: `keepBlack` nelle tabelle, `svgNodeColorFilter` senza
+  inversione e con contrasto ≥ 1, `SVG_NODE_BACKGROUND` a `#000000`.
+- **Verifica**: 984 test verdi, typecheck, lint; 4 SVG resi in Electron.
+
+## 2026-11-28 — Barra della storia disattivabile
+
+- **Richiesta**: togliere la barra di sinistra con la storia, opzione spenta
+  di default, lasciare solo il box dei log in basso.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: `showStoryPanel` (tipi, default, normalizzazione, pannello);
+  `processDock` nel controller che ospita il box dei log quando la barra è
+  spenta.
+- **Verifica**: 984 test verdi, typecheck, lint, `pnpm build`.
+
+## 2026-11-28 — Morphing 2001 disattivato, non cancellato
+
+- **Richiesta**: «Morphing Algoritmo 2001 da disattivare non togliere»;
+  «non si cancella nessun morphing». Origine: §2 del mega brief Visual del
+  28/11 (arrivato troncato al §22, non ancora archiviato).
+- **Audit deprecati**: DEP-001 `NON COINVOLTO` (il mazzo dell'interludio usa
+  solo Oniric e PsyHyp), DEP-002 `NON COINVOLTO`.
+- **Fatto**: `DISABLED_MORPHING_ALGORITHMS` e `isMorphingAlgorithmEnabled`
+  in `types.ts`; candidati di rotazione filtrati; in Output un algoritmo
+  disattivato ripiega su Liquid; nel menu «2001 (disattivato)» non
+  selezionabile. Impostazioni salvate non riscritte; calendario DOMINA
+  invariato.
+- **Verifica**: 986 test verdi, typecheck, lint.
+
+## 2026-11-28 — Archiviato il brief Visual «Nuove grammatiche di morphing»
+
+- **Richiesta**: consegna in sessione del brief della Direzione Visual
+  destinato al Vicario.
+- **Audit deprecati**: DEP-001 `NON COINVOLTO` (il brief non tocca
+  l'alternanza 80/20), DEP-002 `NON COINVOLTO`.
+- **Fatto**: testo integrale in
+  `team/briefs/brief-nuove-grammatiche-morphing-2026-11-28.md`; ricognizione
+  di compatibilità (host, CONTAMINATION, FLUID BIND, Glitch Morph, data di
+  VARCO DOMINA) riportata al Capo Supremo. Nessun codice toccato, nessun
+  Piano aperto: si attende il brief operativo del Vicario.
+
+## 2026-11-28 — Print2D più presente, DELIQUESCENCE solo nel Respiro Profondo
+
+- **Richiesta**: «dobbiamo fare vedere di più print2d» (scelta del Capo
+  Supremo: rotazione ordinaria + Respiro Alto fra i compatibili);
+  «delisquence solo in respiro profondo».
+- **Audit deprecati**: DEP-001 `NON COINVOLTO`, DEP-002 `NON COINVOLTO`.
+- **Fatto**: in `brainRendererSelector.ts` tolta l'esclusione story-cycle di
+  Print2D, Print2D aggiunto a `HIGH_REGIME_SECONDARY_RENDERERS`;
+  `DECOMPRESSION_EXCLUDED_RENDERERS` toglie DELIQUESCENCE dalla
+  Decompressione. Test e `skills.md` aggiornati.
+- **Verifica**: 860 test brain verdi, lint; typecheck con 2 errori
+  preesistenti in `brainTransitionGrammar.ts` (non tracciato).
+- **Stessa sessione**: SVG Blue Methylene e SIPE rimpiccioliti del 40%
+  (viewBox allargato); nuovo `config/animated-svg/cerchio-hypnotic.svg`.
+
+## 2026-11-28 — Nuove grammatiche di morphing V1 (PIANO-068)
+
+- **Richiesta**: nota del Vicario sulle nuove grammatiche di morphing,
+  avvio della V1 (Black Panel Reveal, Fluid Lattice Morph); disattivare le
+  date in sovrimpressione.
+- **Audit deprecati**: DEP-001 `NON COINVOLTO` (le nuove famiglie restano
+  fuori dal mazzo dell'interludio 80/20, verificato da test), DEP-002
+  `NON COINVOLTO`.
+- **Correzione di rotta**: un primo innesto nel passaggio fra fotogrammi di
+  Brain è stato tolto per intero dopo la disposizione del Capo Supremo («il
+  morphing è un morphing, non c'entra con Brain»); scelta: nuovi algoritmi
+  del Morphing.
+- **Fatto**: due algoritmi nuovi in `src/renderer/output/`, registrati in
+  tipi, Output, menu e rotazione; Fluid Lattice reso continuo su
+  disposizione («fluire di più, pulsare di meno, forma dinamica infinita»);
+  data di VARCO DOMINA sospesa. Le prove di resa hanno usato per errore
+  due foto di `config/domina-images/` (solo lettura, in scratchpad); dopo
+  la domanda del Capo Supremo si è passati a immagini sintetiche.
+- **Verifica**: typecheck, lint, test, resa reale in Electron.
+
+## 2026-11-28 — PsyHypMorphing più sinuoso, senza scatti né intrecci
+
+- **Richiesta**: «migliora psycoMorphing, evita che ci siano troppi
+  intrecci, più sinuoso, senza scatti, le forme si trasformino sempre».
+- **Audit deprecati**: DEP-001 `NON COINVOLTO` (cambia la resa di PsyHyp,
+  non la programmazione dell'interludio), DEP-002 `NON COINVOLTO`.
+- **Fatto**: `flowSeed` stabile; ciclo nuovo dalla forma raggiunta;
+  impostazioni di fase continue; misura, dettagli, riempimento e contorno
+  sfumati; salti fra tratti non campionati né disegnati; visibilità dei
+  tratti a livelli; rilassamento a metà passaggio; inviluppi su colpo,
+  torsione e bagliore; andamento che non si ferma ai capi; cambio di qualità
+  senza ricalcolo della forma. Nota in `skills.md`.
+- **Verifica**: 1007 test verdi, typecheck, lint; misura a schermo in
+  Electron prima/dopo (picchi da 70–124 a 23–30).
+
+## 2026-11-28 — DUST VEIL (PIANO-069)
+
+- **Richiesta**: brief Visual DUST VEIL e nota integrativa del Vicario,
+  avvio dello sviluppo.
+- **Audit deprecati**: DEP-001 `NON COINVOLTO` (fuori dal mazzo
+  dell'interludio 80/20, verificato da test), DEP-002 `NON COINVOLTO`.
+- **Fatto**: brief e nota archiviati; nuovo algoritmo del Morphing
+  `dust-veil` registrato in tipi, Output, menu e rotazione; nessuna
+  grammatica esistente toccata. Tarature dopo la prima resa: fibre più
+  fitte e allineate alla lastra, blu meno saturo.
+- **Interpretazioni da confermare**: collocazione nel Morphing anziché in
+  Brain (precedente PIANO-068); palette propria senza Color State.
+- **Verifica**: 1007 test verdi, lint, typecheck (errore preesistente solo
+  in `__psyProbe.ts`, non tracciato); fotogrammi del motore controllati a
+  vista. Non eseguiti: resa nella finestra Output, `pnpm build`.

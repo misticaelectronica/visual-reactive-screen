@@ -236,3 +236,45 @@ describe('Psichedel — seconda passata sui volti (PIANO-063)', () => {
     expect(await scenes[0].raster?.text()).toBe('raster')
   })
 })
+
+describe('Psichedel — deadline senza storie di una sola immagine', () => {
+  function storyOfFour(): DreamStory {
+    const story = buildStory()
+    return {
+      ...story,
+      frames: [0, 1, 2, 3].map((index) => ({ ...story.frames[0], id: `frame-${index + 1}` })),
+    }
+  }
+
+  function slowGenerator(delayMs: number): PsychedelImageGenerator & { calls: number } {
+    const generator = {
+      calls: 0,
+      async generate() {
+        generator.calls += 1
+        const name = `raster-${generator.calls}`
+        await new Promise<void>((resolve) => setTimeout(resolve, delayMs))
+        return { blob: new Blob([name]), durationMs: delayMs, model: 'fake-model' }
+      },
+      async release() {},
+      destroy() {},
+    }
+    return generator
+  }
+
+  const rasterNames = async (scenes: { raster?: Blob }[]) =>
+    Promise.all(scenes.map((scene) => scene.raster?.text()))
+
+  it('con una sola immagine pronta a deadline scaduta continua a generare: niente copie', async () => {
+    const generator = slowGenerator(15)
+    const scenes = await new Psichedel(generator).generate(storyOfFour(), performance.now() + 5)
+    expect(generator.calls).toBe(2)
+    // Dalla seconda immagine vera in poi si alterna, non si ripete l'ultima.
+    expect(await rasterNames(scenes)).toEqual(['raster-1', 'raster-2', 'raster-1', 'raster-2'])
+  })
+
+  it('senza deadline genera tutte le immagini', async () => {
+    const generator = slowGenerator(1)
+    const scenes = await new Psichedel(generator).generate(storyOfFour())
+    expect(new Set(await rasterNames(scenes)).size).toBe(4)
+  })
+})

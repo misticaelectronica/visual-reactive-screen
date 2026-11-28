@@ -33,6 +33,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   animatronixEnabled: false,
   storyConstellationEnabled: false,
   showRawBufferMonitor: false,
+  showStoryPanel: false,
   brainRendererId: 'print2d',
   brainRendererMode: 'manual',
   brainRendererRotationMs: 30_000,

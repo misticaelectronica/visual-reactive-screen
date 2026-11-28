@@ -15,6 +15,9 @@ import { BRAIN_CONFIG } from '@shared/brain/brainConfig'
 import type { BrainInferenceScheduler } from './brainThermalScheduler'
 import { deriveOneiricPhase, type OneiricPhase } from '@shared/brain/dreamRevisionCycle'
 
+/** Immagini vere minime prima di riempire con copie a deadline scaduta. */
+export const MIN_REAL_FRAMES_BEFORE_DEADLINE_REUSE = 2
+
 export type PsychedelRasterPreview = {
   storyId: string
   frameId: string
@@ -369,6 +372,7 @@ export class Psichedel {
     const scenesByFrame = this.retainedScenes.get(story.id) ?? new Map<string, PsychedelScene>()
     this.retainedScenes.set(story.id, scenesByFrame)
     const baseSeed = hashSeed(`${story.title}|${story.synopsis}`)
+    const deadlineCopies = new Set<string>()
     brainLog('psichedel', 'profili qualità selezionati per fase onirica', {
       storyId: story.id,
       phases: story.frames.map((_frame, index) =>
@@ -394,8 +398,17 @@ export class Psichedel {
           continue
         }
 
-        if (performance.now() >= deadlineAt) {
-          const reusableScene = [...scenesByFrame.values()].at(-1)
+        // Deadline: si riusano immagini già pronte solo se ce ne sono almeno
+        // due vere, la stessa soglia per entrare in un nodo, e si alternano.
+        // Con una sola, la storia finiva con quattro copie della stessa
+        // immagine dentro il nodo, mentre i denoising successivi andavano
+        // alla storia dopo (log 2026-11-21 14:28:40 e 14:32:12; collaudo del
+        // Capo Supremo: «sessioni con UNA immagine sola dentro un nodo»).
+        const realScenes = [...scenesByFrame.entries()]
+          .filter(([frameId]) => !deadlineCopies.has(frameId))
+          .map(([, realScene]) => realScene)
+        if (performance.now() >= deadlineAt && realScenes.length >= MIN_REAL_FRAMES_BEFORE_DEADLINE_REUSE) {
+          const reusableScene = realScenes[index % realScenes.length]
           if (reusableScene) {
             const deadlineScene: PsychedelScene = {
               frameId: frame.id,
@@ -405,6 +418,7 @@ export class Psichedel {
               renderMode: reusableScene.renderMode,
             }
             scenesByFrame.set(frame.id, deadlineScene)
+            deadlineCopies.add(frame.id)
             onSceneReady?.(deadlineScene, index)
             brainWarn(
               'psichedel',
@@ -413,7 +427,7 @@ export class Psichedel {
                 storyId: story.id,
                 frameId: frame.id,
                 deadlineAt,
-                generatedFrames: scenesByFrame.size - 1,
+                generatedFrames: realScenes.length,
               },
             )
             continue
@@ -563,9 +577,12 @@ export class Psichedel {
             brainWarn('psichedel', `fotogramma ${index + 1} tentativo ${attempt + 1} rifiutato`, {
               error,
             })
-            if (performance.now() >= deadlineAt) {
-              const reusableScene = [...scenesByFrame.values()].at(-1)
+            // Stessa regola della deadline prima del fotogramma: con meno di
+            // due immagini vere si fa il secondo tentativo invece di copiare.
+            if (performance.now() >= deadlineAt && realScenes.length >= MIN_REAL_FRAMES_BEFORE_DEADLINE_REUSE) {
+              const reusableScene = realScenes[index % realScenes.length]
               if (reusableScene) {
+                deadlineCopies.add(frame.id)
                 scene = {
                   frameId: frame.id,
                   description: `${frame.title}: ${frame.description}`,
@@ -579,7 +596,7 @@ export class Psichedel {
                   {
                     storyId: story.id,
                     frameId: frame.id,
-                    generatedFrames: scenesByFrame.size,
+                    generatedFrames: realScenes.length,
                   },
                 )
                 break

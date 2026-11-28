@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="640" viewBox="90.667 -144.333 1066.667 1066.667">
+<title>Blue Methylene — circular emblem</title>
+<defs><linearGradient id="hypnotic-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#12627e"/><stop offset="0.48" stop-color="#278fa8"/><stop offset="1" stop-color="#174c72"/></linearGradient></defs>
+<rect id="background" x="90.667" y="-144.333" width="1066.667" height="1066.667" fill="#000000"/>
+<g id="emblem" fill="url(#hypnotic-blue)">
+<circle id="outer-ring" cx="624.5" cy="389" r="301.5" fill="none" stroke="url(#hypnotic-blue)" stroke-width="27"/>
+<path id="face-profile" d="M676.5 95 H696.5 V445 H683 V603 H657.5 V687 H584.5 V603 H542.5 V593 H652 V514.5 H630 Q624 514.5 624 508 Q624 501 630 501 H652 V445 H628 Q625 445 625 442 Q625 439 628 439 H676.5 Z"/>
+<path id="inner-symbol" fill-rule="evenodd" d="M494 197 H530 Q537 197 537 205 V225 Q537 232 543 227 L572 199 Q575 197 581 197 H610 Q617 197 617 204 V237 Q617 242 613 246 L589 270 Q583 278 592 278 H610 Q617 278 617 285 V320 Q617 325 613 329 L581 360 Q573 365 573 356 V330 Q573 323 566 323 H542 Q537 323 532 328 L499 360 Q492 365 492 356 V330 Q492 323 485 323 H460 Q451 323 457 315 L488 283 Q492 280 492 275 V249 Q492 242 485 242 H460 Q451 242 457 234 L489 201 Q492 197 494 197 Z M542 242 Q537 242 533 246 L508 271 Q501 278 511 278 H529 Q537 278 537 285 V302 Q537 313 544 307 L570 281 Q573 278 573 272 V249 Q573 242 566 242 Z"/>
+</g></svg>

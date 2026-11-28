@@ -1,7 +1,12 @@
 import { MORPHING_PRESETS } from './morphingPresets'
 import { PSY_HYP_MORPHING_PRESETS } from './psyHypMorphingShapes'
 import { SLIT_SCAN_PRESETS } from './slitScanPresets'
-import type { AppSettings, MorphingAlgorithm } from './types'
+import {
+  GRAMMAR_MORPHING_PRESETS,
+  isMorphingAlgorithmEnabled,
+  type AppSettings,
+  type MorphingAlgorithm,
+} from './types'
 
 export type MorphingRotationCandidate = {
   id: string
@@ -20,7 +25,7 @@ function randomIndex(length: number, random: () => number): number {
 }
 
 export function buildMorphingRotationCandidates(): MorphingRotationCandidate[] {
-  return [
+  const candidates: MorphingRotationCandidate[] = [
     { id: 'no-morphing', label: 'No Morphing', algorithm: 'none' },
     ...MORPHING_PRESETS.map((preset) => ({
       id: `liquid:${preset.id}`,
@@ -52,7 +57,28 @@ export function buildMorphingRotationCandidates(): MorphingRotationCandidate[] {
       algorithm: '2001' as const,
       presetId: preset.id,
     })),
+    ...GRAMMAR_MORPHING_PRESETS.map((preset) => ({
+      id: `black-panel-reveal:${preset.id}`,
+      label: 'Black Panel Reveal',
+      algorithm: 'black-panel-reveal' as const,
+      presetId: preset.id,
+    })),
+    ...GRAMMAR_MORPHING_PRESETS.map((preset) => ({
+      id: `fluid-lattice:${preset.id}`,
+      label: 'Fluid Lattice Morph',
+      algorithm: 'fluid-lattice' as const,
+      presetId: preset.id,
+    })),
+    ...GRAMMAR_MORPHING_PRESETS.map((preset) => ({
+      id: `dust-veil:${preset.id}`,
+      label: 'Dust Veil',
+      algorithm: 'dust-veil' as const,
+      presetId: preset.id,
+    })),
   ]
+  return candidates.filter(
+    (candidate) => candidate.algorithm === 'none' || isMorphingAlgorithmEnabled(candidate.algorithm),
+  )
 }
 
 export function morphingRotationCandidateFromSettings(
@@ -90,12 +116,24 @@ export function pickMorphingRotationCandidate(
     slitScan: candidates.filter(
       (candidate) => candidate.algorithm === '2001' && candidate.id !== current.id,
     ),
+    blackPanel: candidates.filter(
+      (candidate) => candidate.algorithm === 'black-panel-reveal' && candidate.id !== current.id,
+    ),
+    fluidLattice: candidates.filter(
+      (candidate) => candidate.algorithm === 'fluid-lattice' && candidate.id !== current.id,
+    ),
+    dustVeil: candidates.filter(
+      (candidate) => candidate.algorithm === 'dust-veil' && candidate.id !== current.id,
+    ),
   }
   const weightedFamilies = [
     { family: 'liquid' as const, weight: pools.liquid.length > 0 ? 0.23 : 0 },
     { family: 'oniric' as const, weight: pools.oniric.length > 0 ? 0.23 : 0 },
     { family: 'psyHyp' as const, weight: pools.psyHyp.length > 0 ? 0.24 : 0 },
     { family: 'slitScan' as const, weight: pools.slitScan.length > 0 ? 0.20 : 0 },
+    { family: 'blackPanel' as const, weight: pools.blackPanel.length > 0 ? 0.15 : 0 },
+    { family: 'fluidLattice' as const, weight: pools.fluidLattice.length > 0 ? 0.15 : 0 },
+    { family: 'dustVeil' as const, weight: pools.dustVeil.length > 0 ? 0.15 : 0 },
   ]
   const total = weightedFamilies.reduce((sum, item) => sum + item.weight, 0)
   if (total <= 0) {
@@ -112,7 +150,13 @@ export function pickMorphingRotationCandidate(
       const pool =
         item.family === 'slitScan'
           ? pools.slitScan
-          : item.family === 'liquid'
+          : item.family === 'blackPanel'
+            ? pools.blackPanel
+            : item.family === 'fluidLattice'
+              ? pools.fluidLattice
+              : item.family === 'dustVeil'
+                ? pools.dustVeil
+              : item.family === 'liquid'
             ? pools.liquid
             : item.family === 'oniric'
               ? pools.oniric

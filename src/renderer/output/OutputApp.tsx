@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import {
   isMorphingAlgorithm,
+  isMorphingAlgorithmEnabled,
   type AppSettings,
   type MorphingAlgorithm,
   type MorphingTransitionState,
@@ -15,6 +16,9 @@ import {
 } from '@shared/morphingRotation'
 import { createVisualSurface } from './visualSurface'
 import { createMorphingCanvas } from './morphingCanvas'
+import { createBlackPanelMorphingCanvas } from './blackPanelMorphingCanvas'
+import { createFluidLatticeMorphingCanvas } from './fluidLatticeMorphingCanvas'
+import { createDustVeilMorphingCanvas } from './dustVeilMorphingCanvas'
 import { createOniricMorphingCanvas } from './oniricMorphingCanvas'
 import { createPsyHypMorphingCanvas } from './psyHypMorphingCanvas'
 import { create2001MorphingCanvas } from './slitScanCanvas'
@@ -38,6 +42,7 @@ import {
   createAlternateMorphingSettings,
 } from './brain/brainStoryAlternation'
 import { brainLog } from './brain/brainLog'
+import { isDominaKey } from '@shared/varcoDominaKey'
 
 /** Lato più piccolo ancora leggibile da un telefono a distanza ravvicinata. */
 const PUBLIC_SESSION_QR_SIZE_PX = 84
@@ -53,6 +58,7 @@ const BRAIN_RENDERER_LABELS: Record<string, string> = {
   'glitch-morph': 'Glitch Morph',
   'fractal-spiral-degeneration': 'Fractal Spiral Degeneration',
   'cut-out': 'Cut-Out',
+  'fluid-bind': 'Fluid Bind',
 }
 
 // PIANO-040: overlay diagnostico del livello bio-percettivo — solo
@@ -146,6 +152,9 @@ const MORPHING_ALGO_LABELS: Record<string, string> = {
   oniric: 'Oniric Morphing',
   'psy-hyp': 'PsyHyp Morphing',
   '2001': '2001 Slit-Scan',
+  'black-panel-reveal': 'Black Panel Reveal',
+  'fluid-lattice': 'Fluid Lattice Morph',
+  'dust-veil': 'Dust Veil',
 }
 
 type VisualFamily = MorphingAlgorithm | 'brain'
@@ -155,6 +164,7 @@ type MorphingController = {
   setOpacity?: (opacity: number) => void
   setTransitionState?: (transition: MorphingTransitionState | null) => void
   resumeStoryCycleAfterInterlude?: () => void
+  toggleDomina?: () => void
   destroy: () => void
   __algo?: VisualFamily
   __key?: string
@@ -216,11 +226,16 @@ function randomTransitionDuration(): number {
   return MORPHING_TRANSITION_MIN_MS + Math.random() * (MORPHING_TRANSITION_MAX_MS - MORPHING_TRANSITION_MIN_MS)
 }
 
+/** Algoritmo effettivo: un algoritmo disattivato (oggi il 2001) ripiega su Liquid. */
+function activeMorphingAlgorithm(value: unknown): MorphingAlgorithm {
+  return isMorphingAlgorithm(value) && isMorphingAlgorithmEnabled(value) ? value : 'liquid'
+}
+
 function morphingKey(state: VisualStatePayload): string {
   if (!state.settings) return 'none'
   if (state.settings.useBrain) return 'brain:brain-default'
   if (!state.useMorphing) return 'none'
-  const algo = isMorphingAlgorithm(state.settings.morphingAlgorithm) ? state.settings.morphingAlgorithm : 'liquid'
+  const algo = activeMorphingAlgorithm(state.settings.morphingAlgorithm)
   return `${algo}:${state.settings.morphingPresetId}`
 }
 
@@ -281,7 +296,7 @@ function createMorphingController(
     controller.__settings = state.settings
     return controller
   }
-  const algo = isMorphingAlgorithm(state.settings.morphingAlgorithm) ? state.settings.morphingAlgorithm : 'liquid'
+  const algo = activeMorphingAlgorithm(state.settings.morphingAlgorithm)
   const controller: MorphingController =
     algo === 'oniric'
       ? createOniricMorphingCanvas(container, rhythmSource)
@@ -289,7 +304,13 @@ function createMorphingController(
         ? createPsyHypMorphingCanvas(container, rhythmSource)
         : algo === '2001'
           ? create2001MorphingCanvas(container, rhythmSource)
-          : createMorphingCanvas(container, rhythmSource)
+          : algo === 'black-panel-reveal'
+            ? createBlackPanelMorphingCanvas(container, rhythmSource)
+            : algo === 'fluid-lattice'
+              ? createFluidLatticeMorphingCanvas(container, rhythmSource)
+              : algo === 'dust-veil'
+                ? createDustVeilMorphingCanvas(container, rhythmSource)
+                : createMorphingCanvas(container, rhythmSource)
   controller.__algo = algo
   controller.__key = morphingKey(state)
   controller.__settings = state.settings
@@ -531,8 +552,26 @@ export function OutputApp() {
       )
     })
   }, [])
+  // VARCO DOMINA (PIANO-067): `D` con il fuoco sull'Output va al main, che
+  // riconosce il doppio comando; il main rimanda qui un solo evento.
+  useEffect(() => {
+    const api = window.fxOutput
+    if (!api?.onDominaToggle) return
+    return api.onDominaToggle(() => {
+      const controller = morphingRef.current
+      if (controller?.__algo !== 'brain' || !controller.toggleDomina) {
+        brainLog('domina', 'doppio D ignorato: Brain non è il visual attivo')
+        return
+      }
+      controller.toggleDomina()
+    })
+  }, [])
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (isDominaKey(event)) {
+        window.fxOutput?.dominaKey?.()
+        return
+      }
       if (event.shiftKey && event.key.toLowerCase() === 'b') {
         setBioOverlayVisible((visible) => !visible)
         return
@@ -865,9 +904,7 @@ export function OutputApp() {
         if (visualModeActive(state) && state.settings) {
           const algo: VisualFamily = state.settings.useBrain
             ? 'brain'
-            : isMorphingAlgorithm(state.settings.morphingAlgorithm)
-              ? state.settings.morphingAlgorithm
-              : 'liquid'
+            : activeMorphingAlgorithm(state.settings.morphingAlgorithm)
 
           if (algo !== 'psy-hyp' && morphingTransitionRef.current) {
             morphingTransitionRef.current.from?.destroy()

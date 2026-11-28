@@ -1401,3 +1401,72 @@ manuale finale viene eseguito dal Capo Supremo.
 - [x] **TASK-065-04 [DONE]**: 20 test, typecheck, eslint, 921 test verdi,
   `pnpm build`, verifica in Electron dei 3 file.
 - [ ] **TASK-065-05 [TODO]**: collaudo a schermo del Capo Supremo.
+
+## PIANO-066 — FLUID BIND, primo gate (2026-11-21)
+
+- [x] **TASK-066-01 [DONE]**: archiviate specifica Visual e nota del Vicario;
+  ricognizione delle componenti riutilizzabili.
+- [x] **TASK-066-02 [DONE]**: analisi in casa (regioni, legami, attacchi) e
+  verifica su 24 raster reali.
+- [x] **TASK-066-03 [DONE]**: ponte di materia del raster, reazione delle
+  regioni, audio, silenzio, memoria fuori istanza, low power.
+- [x] **TASK-066-04 [DONE]**: registrazione solo manuale; 24 test nuovi,
+  957 verdi, typecheck, lint, vite build; resa reale in Electron.
+- [x] **TASK-066-07 [DONE]**: primo riscontro del Capo Supremo — fluido
+  senza pattern della figura (tinta del colore locale), fasci di filamenti
+  a ventaglio, tutti in moto su ogni colpo con tempi propri, legami fino a
+  5; 959 test verdi, typecheck, lint, resa reale in Electron.
+- [ ] **TASK-066-05 [TODO]**: collaudo a schermo del Capo Supremo.
+- [ ] **TASK-066-06 [TODO]**: decisioni aperte (PIANO-066 §6): rotazione e
+  pool, nome, volti, regime e ampiezza, numero di legami; conferma di principio dell'Analisi
+  Audio sui segnali usati.
+
+## Correzione — nessuna storia di una sola immagine nel nodo (2026-11-21)
+
+- [x] **TASK-NODO-01 [DONE]**: a deadline scaduta `psichedel.ts` riusa
+  immagini solo con almeno 2 vere, alternandole; con una sola continua a
+  generare. Test aggiornati, 961 verdi.
+- [ ] **TASK-NODO-02 [TODO]**: verifica dal vivo del Capo Supremo.
+
+## PIANO-067 — VARCO DOMINA (2026-11-27)
+
+- [x] **TASK-067-01 [DONE]**: archiviati brief Visual e nota del Vicario;
+  deroga Camera VARCO DOMINA registrata in `agents.md`.
+- [x] **TASK-067-02 [DONE]**: ciclo dichiarativo, doppio `D`, data d'estate,
+  curva di riaffioramento, mazzo senza reinserimento (18 test).
+- [x] **TASK-067-03 [DONE]**: IPC e sorgente fotografica
+  `config/domina-images/` con esclusione dei file illeggibili e fallback.
+- [x] **TASK-067-04 [DONE]**: passaggio nello stage della costellazione
+  (glitch, fuga, buco nero con disco, tunnel) e data OSD bitmap.
+- [x] **TASK-067-05 [DONE]**: foto nei renderer ordinari, riaffioramento della
+  dimensione, sospensione/ripresa del worker, ritorno alla rete.
+- [ ] **TASK-067-06 [TODO]**: provare il ciclo completo con le 6 PNG ora in
+  `config/domina-images/`.
+- [ ] **TASK-067-07 [TODO]**: misure GPU sulla macchina del live.
+- [ ] **TASK-067-08 [TODO]**: collaudo del Capo Supremo; decisioni aperte
+  PIANO-067 §6.
+- [x] **TASK-067-09 [DONE]**: disposizioni 2026-11-28 — data con ora,
+  giugno–settembre; «VARCO DOMINA» lampeggiante ai lati; riga di connessione
+  e conto alla rovescia 20–45 s con uscita automatica (982 test verdi).
+
+## PIANO-068 — Nuove grammatiche di morphing V1 (2026-11-28)
+
+- [x] **TASK-068-01 [DONE]**: archiviati brief Visual e nota del Vicario.
+- [x] **TASK-068-02 [DONE]**: data in sovrimpressione di VARCO DOMINA sospesa.
+- [x] **TASK-068-03 [DONE]**: algoritmo Morphing `black-panel-reveal`.
+- [x] **TASK-068-04 [DONE]**: algoritmo Morphing `fluid-lattice`, continuo.
+- [x] **TASK-068-05 [DONE]**: menu, rotazione, test, resa in Electron.
+- [ ] **TASK-068-06 [TODO]**: collaudo del Capo Supremo (nota §15).
+- [ ] **TASK-068-07 [TODO]**: misure sulla macchina del live.
+- [ ] **TASK-068-08 [TODO]**: decisione sulle scritte di connessione DOMINA.
+
+## PIANO-069 — DUST VEIL (2026-11-28)
+
+- [x] **TASK-069-01 [DONE]**: archiviati brief Visual e nota del Vicario.
+- [x] **TASK-069-02 [DONE]**: algoritmo Morphing `dust-veil` (stati,
+  continuità in un solo campo, quattro varianti, cinque moti).
+- [x] **TASK-069-03 [DONE]**: menu, rotazione, etichetta, 9 test.
+- [ ] **TASK-069-04 [TODO]**: resa nella finestra Output e `pnpm build`.
+- [ ] **TASK-069-05 [TODO]**: collaudo del Capo Supremo dal vivo (nota §8);
+  conferme su collocazione e palette (PIANO-069 §5).
+- [ ] **TASK-069-06 [TODO]**: misure su permanenze lunghe sulla macchina del live.

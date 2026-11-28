@@ -116,6 +116,16 @@ Interpretazioni adottate (da confermare al collaudo):
   dalla soglia d'ingresso (oltre 0,15) per tutta la permanenza fino alla fine
   della soglia d'uscita, per ogni nodo (storie, vecchi neuroni, animati);
   riappaiono uscendo. L'opacità resta della logica esistente.
+- [x] Disp. Capo Supremo 2026-11-15 «toglierei il glitch quando entriamo nel
+  nodo [...], quel glitch è troppo forte, o lo attenui o lo togli del
+  tutto»: tolto del tutto. Nessun glitch Max Headroom dentro il nodo (né sul
+  beat né sui fermi dei frame: il montaggio dell'SVG ne causava uno proprio
+  all'ingresso); anche il glitch della rete resta spento durante la soglia
+  d'ingresso verso un nodo animato e la permanenza. Il Varco dei renderer e
+  il glitch della rete fuori dai nodi animati non sono toccati.
+- [x] Disp. Capo Supremo 2026-11-15 «meno opacità dell'svg, è troppo
+  marcato, dovrebbe essere più integrato con lo sfondo»: SVG dal 75% al 50%
+  (anche nella soglia d'ingresso).
 - [ ] Collaudo a schermo del Capo Supremo.
 
 ---
@@ -134,3 +144,16 @@ Interpretazioni adottate (da confermare al collaudo):
   primo giro: può causare un fermo, mascherato dal glitch della rete.
 - La dissolvenza d'uscita va dal fotogramma vivo al fotogramma d'ingresso
   (diverso): 500 ms di crossfade.
+
+## Fondo nero invariato — 2026-11-28
+
+Disposizione del Capo Supremo: *«quando ci sono i png animati di mistica
+electronica dentro animated-svg non deve cambiare il fondo nero»*. Causa
+verificata: le tabelle di Filter Psiche portavano il nero al primo colore
+della palette, il lampo d'inversione sul beat lo schiariva fino al 12% e un
+contrasto sotto 1 lo sollevava; il contenitore era `#050304` e faceva bande
+ai lati del nero puro degli SVG. Ora: tabelle a 0 sul nero puro
+(`keepBlack`), niente inversione, contrasto mai sotto 1
+(`svgNodeColorFilter`), fondo `#000000`. Colori a ritmo invariati sul resto
+del disegno. Verificato sui 4 SVG di `config/animated-svg/` in Electron;
+984 test verdi, typecheck, lint.

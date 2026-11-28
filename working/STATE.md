@@ -1,5 +1,207 @@
 # Stato Globale del Progetto (`STATE.md`)
 
+## DUST VEIL — PIANO-069 — 2026-11-28
+
+**FATTO, collaudo dal vivo da eseguire (MACRO-054).** Brief Visual e nota
+del Vicario in `team/briefs/`. Nuovo algoritmo del Morphing
+(`dustVeilMorphingCanvas.ts`), collocato come Black Panel e Fluid Lattice
+per il precedente di PIANO-068 — da confermare. Materia di punti, fibre e
+abrasioni in lastre oblique sul nero; stati dichiarativi latenza /
+emersione / tensione / disgregazione; la disgregazione migra nella
+configurazione successiva dentro un solo campo di grana (nessuna doppia
+dissolvenza); varianti Dust Slab, Fiber Cloud, Scar Surface, Veil Fragment.
+Palette fredda propria, Color State non letto né modificato — da validare.
+Menu «Algoritmo», rotazione (peso 0,15). 1007 test verdi (9 nuovi), lint
+pulito; typecheck pulito salvo un errore in `__psyProbe.ts` (file non
+tracciato altrui). Da fare: resa in Electron, `pnpm build`, collaudo.
+DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## PsyHypMorphing più sinuoso, senza scatti né intrecci — 2026-11-28
+
+**FATTO, collaudo a schermo da eseguire.** Disposizione del Capo Supremo:
+meno intrecci, più sinuoso, niente scatti, forme che si trasformano sempre.
+Cause trovate e tolte in `psyHypMorphingCanvas.ts`: il seme del ciclo
+cambiava rotazione, centro, zoom e deformazione a ogni forma nuova; la forma
+di partenza veniva ricalcolata; impostazioni di fase, misura, dettagli,
+riempimento e contorno cambiavano a gradino; i salti fra tratti separati
+venivano disegnati come linee attraverso la figura; colpo, torsione e
+bagliore seguivano i transienti grezzi; il passaggio si fermava ai capi.
+Aggiunto un rilassamento a metà passaggio che scioglie i grovigli in curve.
+Misura in Electron (differenza fra frame, colore premoltiplicato): picco
+massimo da 70–124 a 23–30, scatti netti da 6–11 a 0–2 per prova. 1007 test
+verdi (5 nuovi), typecheck, lint. DEP-001 `NON COINVOLTO` (l'interludio usa
+PsyHyp ma la sua programmazione non cambia), DEP-002 `NON COINVOLTO`.
+
+## Print2D più presente, DELIQUESCENCE solo nel Respiro Profondo — 2026-11-28
+
+**FATTO.** Disposizioni del Capo Supremo: «dobbiamo fare vedere di più
+print2d» (scelta: rotazione ordinaria + Respiro Alto) e «delisquence solo in
+respiro profondo». In `brainRendererSelector.ts`: Print2D esce
+dall'esclusione story-cycle (prima compariva solo in Riattivazione) ed entra
+fra i compatibili non prioritari del Respiro Alto; resta fuori dal pool dei
+regimi bassi e resta non persistente (hold 1). DELIQUESCENCE è escluso dalla
+`decompression` (`DECOMPRESSION_EXCLUDED_RENDERERS`); nel `respiro-profondo`
+resta dominante al 95%. Test del selettore aggiornati alla nuova regola,
+860 test brain verdi, lint pulito; typecheck con 2 errori preesistenti in
+`brainTransitionGrammar.ts` (file non tracciato, lavoro in corso altrui).
+DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## Nuove grammatiche di morphing V1 — PIANO-068 — 2026-11-28
+
+**FATTO, collaudo a schermo da eseguire (MACRO-053).** Brief Visual e nota
+del Vicario in `team/briefs/`. Per decisione del Capo Supremo («il morphing
+è un morphing, non c'entra con Brain»; scelta: «Nuovi algoritmi») le due
+grammatiche V1 sono nuovi algoritmi del Morphing accanto a Liquid, Oniric e
+PsyHyp: **Black Panel Reveal** (`blackPanelMorphingCanvas.ts`, nero
+dominante, pannelli-soglia con frammenti della materia) e **Fluid Lattice
+Morph** (`fluidLatticeMorphingCanvas.ts`, isole dai bordi della materia,
+membrane incandescenti, forma che si trasforma senza soste — disp. «fluire
+di più e pulsare di meno»). Nel menu «Algoritmo» e nella rotazione
+automatica; colori dal Color State esistente. Brain non toccato, salvo la
+data di VARCO DOMINA sospesa (nota §2, `DOMINA_DATE_OVERLAY_SUSPENDED`).
+Typecheck, lint, test, resa reale in Electron con ritmo simulato.
+Da decidere: le scritte di connessione e conto alla rovescia di DOMINA
+(PIANO-068 §4, 2.3). DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## Morphing 2001 disattivato, non cancellato — 2026-11-28
+
+**FATTO.** Disposizione del Capo Supremo: «Morphing Algoritmo 2001 da
+disattivare non togliere», «non si cancella nessun morphing». Elenco
+`DISABLED_MORPHING_ALGORITHMS = ['2001']` in `src/shared/types.ts`: il 2001
+esce dalla rotazione automatica, nel menu resta visibile come «2001
+(disattivato)» non selezionabile, e una configurazione salvata col 2001 si
+apre in Liquid senza essere riscritta. Codice, preset, transizioni e
+documentazione del 2001 restano; per riattivarlo basta togliere l'id
+dall'elenco. Calendario VARCO DOMINA (1997–2001) non toccato. 986 test verdi
+(2 nuovi), typecheck, lint. DEP-001 `NON COINVOLTO` (il mazzo dell'interludio
+80/20 usa già solo Oniric e PsyHyp), DEP-002 `NON COINVOLTO`. Il mega brief
+Visual del 28/11 (sei grammatiche) è arrivato troncato al §22 e non è ancora
+archiviato né pianificato.
+
+## Barra della storia disattivabile — 2026-11-28
+
+**FATTO, verifica a schermo da eseguire.** Disposizione del Capo Supremo:
+togliere la barra di sinistra con la storia, con opzione spenta di default,
+lasciando solo il box in basso dei log (`BRAIN // PROCESSO`). Nuova
+impostazione `showStoryPanel` (default `false`, normalizzata in
+`settings.ts`, casella «Barra della storia» nel pannello). Da spenta il box
+dei log vive staccato in basso a sinistra, sempre visibile (opacità 0,4),
+nascosto solo dentro i nodi e in DOMINA come prima; da accesa tutto torna
+com'era. 984 test verdi, typecheck, lint. DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## Nodi animati: fondo nero invariato — PIANO-065 — 2026-11-28
+
+**FATTO, collaudo a schermo da eseguire (MACRO-050).** Il nero degli SVG di
+`config/animated-svg/` non cambia più: filtro Filter Psiche senza effetto
+sul nero, niente lampo d'inversione, contrasto ≥ 1, fondo `#000000`.
+Dettagli in PIANO-065. DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## VARCO DOMINA — data, scritte, connessione — PIANO-067 — 2026-11-28
+
+**FATTO, collaudo a schermo da eseguire (MACRO-052).** Disposizioni del
+Capo Supremo: data `15.06.1999 - 01:37` (giugno–settembre 1997–2001, ora
+fissa per ingresso, sempre notturna 22:00–04:59); «VARCO DOMINA» lampeggiante ai lati durante il
+viaggio; dentro DOMINA «DOMINA SPACE-TIME CONNECTION ACTIVE» in basso e a
+destra «CONNECTION LOST IN mm:ss» da 20–45 s; allo zero ritorno automatico
+nella rete, riaffioramento al 75% della connessione. Sotto pressione delle
+risorse le foto glitchano col Varco Percettivo come i raster ordinari. 982 test verdi,
+typecheck, lint, resa reale delle scritte in Electron. Interpretazioni da
+confermare (stile «nirvana cyberpunk», lati): PIANO-067 §7. DEP-001 e
+DEP-002 `NON COINVOLTO`.
+
+## VARCO DOMINA — PIANO-067 — 2026-11-27
+
+**PRIMA CONSEGNA, collaudo a schermo da eseguire (MACRO-052, branch
+`feat/varco-domina`).** Brief Visual e nota del Vicario in `team/briefs/`.
+`D` `D` (Control fuori dai campi di testo, oppure Output) apre il varco:
+glitch → rete neurale esistente → fuga attraverso la rete → buco nero
+(lente, disco di materia) → tunnel iperveloce → data VHS `GG.MM.AA` in
+basso a destra → foto di `config/domina-images/` che riaffiorano in 50 s
+nei renderer ordinari, data in basso a sinistra. `D` `D` di nuovo: le foto
+perdono presa, ritorno nella rete, storia pronta o vagare (mai la storia
+interrotta). Ciclo dichiarativo unico (`brainVarcoDominaCycle.ts`);
+generazione sospesa dall'ingresso al ritorno. Deroga Camera VARCO DOMINA
+registrata in `agents.md`. Cartella vuota/illeggibile → varco non aperto,
+motivo nel log. Verificato: 979 test verdi (18 nuovi), typecheck, lint,
+resa reale in Electron di passaggio, data e riaffioramento (foto di prova,
+non in `config/`). Durante la sessione sono comparse 6 PNG in `config/domina-images/`, non
+ancora provate nel ciclo completo. **Mancano**: misure GPU sulla macchina del live,
+collaudo del Capo Supremo. Scelte V1 da validare: PIANO-067 §6. DEP-001 e
+DEP-002 `NON COINVOLTO`.
+
+## Nessuna storia di una sola immagine dentro un nodo — 2026-11-21
+
+**FATTO, da verificare dal vivo.** Segnalazione del Capo Supremo: sessioni
+con UNA immagine sola dentro un nodo, mentre si vedevano finire altri
+denoising. Causa verificata nel log `session-2026-11-21-15-23-23.txt`
+(14:28:40 e 14:32:12): la generazione della storia successiva, rallentata
+dalle pause d'inferenza, arrivava alla deadline con una sola immagine e
+`psichedel.ts` copiava quella nelle altre 3 posizioni; la storia «completa»
+entrava nel nodo e i denoising seguenti andavano alla storia dopo. Ora a
+deadline scaduta si riusa solo con almeno 2 immagini vere (soglia di
+ingresso nel nodo), alternandole; con una sola si continua a generare. Vale
+anche per la copia durante l'inferenza. Test aggiornato in
+`brainPipeline.test.ts` (fissava il vecchio comportamento), 2 nuovi in
+`psichedel.test.ts`; 961 verdi, typecheck, lint. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## FLUID BIND — riscontro del Capo Supremo — PIANO-066 — 2026-11-21
+
+**FATTO, collaudo a schermo da eseguire (MACRO-051).** Riscontro: il fluido
+non deve ripetere il disegno della figura; molte più parti in moto,
+all'unisono e con tempi diversi. Ora la materia è a tinta piena nel colore
+locale della regione (nessun pixel copiato); ogni legame è un fascio fino a
+5 filamenti a ventaglio (3 in low power) con attacchi propri; ogni colpo
+muove tutti i filamenti dei legami chiusi, ciascuno con ritardo (fino a
+mezzo battito) e durata propri; legami fino a 5 (3 in low power) —
+segnalato in PIANO-066 §6.2 punto 6. Silenzio: fermo in ~3 s. 959 test
+verdi, typecheck, lint. Dettagli in PIANO-066 Fase 4. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## FLUID BIND — nuovo renderer Brain, primo gate — PIANO-066 — 2026-11-21
+
+**PROTOTIPO CONSEGNATO, collaudo a schermo da eseguire (MACRO-051).**
+Specifica del Capo Supremo del Visual Design e nota del Vicario archiviate in
+`team/briefs/`. Renderer `fluid-bind` (`brainFluidBindCanvas.ts`), **solo
+selezione manuale**: rotazione e pool di regime da decidere dopo il collaudo.
+Regioni salienti in casa (gruppi di colore, niente fondo né strisce); 1–3
+legami fra masse separate da un vuoto senza bordi; il ponte è fatto dei
+pixel delle due regioni, il colore migra; il bordo si protende, si gonfia
+all'arrivo dell'impulso. Beat → un impulso su un legame; lowMid → crescita
+e nascite; low → spessore; mid/high brevi; pressione → tensione. In
+silenzio niente nasce né cresce, dopo ~2 s nessun ridisegno, il legame
+resta. Verificato su 24 raster reali e con resa reale in Electron; **limite**:
+10 raster su 24 senza legami (l'host sostituisce). 957 test verdi,
+typecheck, lint, vite build. Materiale in `working/validation/piano-066/`.
+Questioni aperte per il Capo Supremo e per l'Analisi Audio: PIANO-066 §6.
+DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## CUT-OUT: più elementi, più moto, filamenti slime — 2026-11-19
+
+**FATTO, collaudo a schermo da eseguire (MACRO-047).** Richieste del Capo
+Supremo: «non anima, troppo pochi oggetti»; filamenti più opachi, slime,
+col colore dominante della zona reso psichedelico. Causa verificata su 24
+raster: il filtro visi scartava quasi tutto (7 immagini senza elementi,
+mediana 2). Filtro visi a 0,5, 10 gruppi di colore, area minima 0,15%,
+fino a 16 elementi e 5 gesti per colpo, ampiezza 3,5% / 9°; dopo: 1
+immagine a 0, mediana 7. Slime opaco (0,95) da 2 px con goccia e riflesso,
+tinta dominante del pezzo a saturazione piena (dettagli in PIANO-062 §6).
+933 test verdi, typecheck, eslint. DEP-001 e DEP-002 `NON COINVOLTO`.
+
+## Nodi animati senza glitch; CUT-OUT sfumato con colata di colore — 2026-11-15
+
+**FATTO, collaudo a schermo da eseguire (MACRO-050, MACRO-047).** Richieste
+del Capo Supremo: (1) togliere o attenuare il glitch entrando nei nodi con
+gli SVG animati, troppo forte — tolto del tutto (nodo e rete durante
+l'ingresso verso un nodo animato); (2) CUT-OUT: contorni più sfumati e una
+colata di colore psichedelica dal contorno vecchio al nuovo a ogni gesto,
+per dare fluidità (dettagli in PIANO-062 §6 e PIANO-065 §4). Secondo
+giro: colata senza lampo sul colpo, più tenue e lenta («colla»); SVG nei
+nodi dal 75% al 50%. Terzo giro: la colla non esce dalla sagoma del pezzo;
+filamenti colorati collegano contorno vecchio e nuovo. Quarto giro: nessun
+elemento mobile su pelle/visi (stima in casa); fili più fitti e sfrangiati. Typecheck,
+eslint, 929 test verdi. DEP-001 e DEP-002 `NON COINVOLTO`.
+
 ## STORY CONSTELLATION: nodi con SVG animati — PIANO-065 — 2026-11-11
 
 **FATTO, collaudo a schermo da eseguire (MACRO-050).** Richiesta del Capo

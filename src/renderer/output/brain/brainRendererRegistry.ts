@@ -12,6 +12,7 @@ import { createBrainFractalSpiralScene } from './brainFractalSpiralCanvas'
 import { createBrainDeliquescenceScene } from './brainDeliquescenceCanvas'
 import { createBrainPsicoFantasmaScene } from './brainPsicoFantasmaCanvas'
 import { createBrainCutOutScene } from './brainCutOutCanvas'
+import { createBrainFluidBindScene } from './brainFluidBindCanvas'
 
 export function createDefaultBrainRendererRegistry(): BrainRendererRegistry {
   const registry = new BrainRendererRegistry()
@@ -142,6 +143,16 @@ export function createDefaultBrainRendererRegistry(): BrainRendererRegistry {
       lowPowerMode: true,
     },
     create: createBrainCutOutScene,
+  })
+  registry.register({
+    id: 'fluid-bind',
+    label: 'Fluid Bind — connessioni fluide',
+    capabilities: {
+      multipleImages: false,
+      semanticMetadata: false,
+      lowPowerMode: true,
+    },
+    create: createBrainFluidBindScene,
   })
   return registry
 }

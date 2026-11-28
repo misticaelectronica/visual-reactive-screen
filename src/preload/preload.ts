@@ -12,6 +12,7 @@ import {
 } from '@shared/types'
 
 const controlApi: ControlApi = {
+  dominaKey: () => ipcRenderer.send(IPC_CHANNELS.dominaKey),
   dmxOpen: (kind: DmxInterface) =>
     ipcRenderer.invoke(IPC_CHANNELS.dmxOpen, kind) as Promise<{ ok: boolean; error?: string }>,
   dmxSend: (universe: Uint8Array) =>
@@ -86,6 +87,17 @@ const outputApi: OutputApi = {
     ipcRenderer.invoke(IPC_CHANNELS.listAnimatedSvgs) as Promise<string[]>,
   readAnimatedSvg: (fileName) =>
     ipcRenderer.invoke(IPC_CHANNELS.readAnimatedSvg, fileName) as Promise<string>,
+  listDominaImages: () =>
+    ipcRenderer.invoke(IPC_CHANNELS.listDominaImages) as Promise<string[]>,
+  readDominaImage: (fileName) =>
+    ipcRenderer.invoke(IPC_CHANNELS.readDominaImage, fileName) as Promise<Uint8Array>,
+  dominaKey: () => ipcRenderer.send(IPC_CHANNELS.dominaKey),
+  onDominaToggle: (cb: () => void) => {
+    const channel = IPC_CHANNELS.dominaToggle
+    const handler = () => cb()
+    ipcRenderer.on(channel, handler)
+    return () => ipcRenderer.removeListener(channel, handler)
+  },
   writeBrainPhrasesFile: (content) =>
     ipcRenderer.invoke(IPC_CHANNELS.writeBrainPhrasesFile, content) as Promise<void>,
   saveConsciousnessMemory: (draft) =>

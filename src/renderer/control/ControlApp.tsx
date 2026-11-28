@@ -24,6 +24,7 @@ import { COLOR_PRESETS, PresetsSelector } from './components/PresetsSelector'
 import { useAudioAnalyzer } from './hooks/useAudioAnalyzer'
 import { useDisplays } from './hooks/useDisplays'
 import { useSettingsPersistence } from './hooks/useSettings'
+import { isDominaKey } from '@shared/varcoDominaKey'
 
 const silentBands = (): BandEnergies => ({
   low: 0,
@@ -136,6 +137,22 @@ export function ControlApp() {
       flashMode: settings.flashMode,
     })
   }, [api, settings.flashMode, settings.idleColor])
+
+  // VARCO DOMINA (PIANO-067): chi opera il set guarda Control, quindi `D`
+  // si ascolta anche qui. Mai dentro un campo di testo; il doppio `D` si
+  // riconosce nel main.
+  useEffect(() => {
+    if (!api?.dominaKey) return
+    const send = api.dominaKey
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isDominaKey(event)) return
+      const target = event.target as HTMLElement | null
+      if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return
+      send()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [api])
 
   useEffect(() => {
     if (!api) return

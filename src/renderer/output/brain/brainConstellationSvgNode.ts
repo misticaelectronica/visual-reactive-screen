@@ -19,12 +19,10 @@
 //   vivo e non si può ricalcolare pixel per pixel a ogni frame; le dinamiche
 //   di colore a ritmo sono le funzioni esportate di Filter Psiche, usate così
 //   come sono (richiesta esplicita del Capo Supremo);
-// - il glitch Max Headroom: bande dell'immagine strappate di lato a scatti
-//   (12 fps, 8 in low power) con frangia ciano/magenta, scanline e strisce al
-//   neon, solo su un beat forte di inizio battuta o su un fermo reale dei
-//   frame. Stessa grammatica del Varco (`brainRendererHost.ts`), duplicata:
-//   lì vive nella chiusura dell'host e lavora su un canvas fotografato, qui
-//   l'SVG è vivo e le bande sono `<use>` ritagliati dello stesso contenuto.
+// - nessun glitch dentro il nodo (disp. Capo Supremo 2026-11-15: «toglierei
+//   il glitch quando entriamo nel nodo [...], quel glitch è troppo forte, o
+//   lo attenui o lo togli del tutto»): tolto del tutto, sia sul beat sia sui
+//   fermi dei frame.
 
 import type { AppSettings, BandEnergies } from '@shared/types'
 import type { BrainBioRegime } from './brainBioPerception'
@@ -151,37 +149,6 @@ export function shiftAnimationBegins(root: Element, seconds: number): void {
   }
 }
 
-// --- Glitch Max Headroom a ritmo -------------------------------------------
-export const HEADROOM_MIN_KICK = 0.3
-export const HEADROOM_PEAK_KICK = 0.85
-export const HEADROOM_MIN_BEAT_GAP = 2
-
-/**
- * Un beat accende il glitch se è forte e cade a inizio battuta (ogni 4 beat,
- * ogni 8 in `ambient`), oppure se è un picco; mai due beat di fila: non un
- * visualizer che scatta a ogni colpo.
- */
-export function shouldBurstHeadroom(
-  beatIndex: number,
-  kick: number,
-  lastBurstBeat: number | null,
-  motionProfile: string | undefined,
-): boolean {
-  if (kick < HEADROOM_MIN_KICK) return false
-  if (lastBurstBeat !== null && beatIndex - lastBurstBeat < HEADROOM_MIN_BEAT_GAP) return false
-  const bar = motionProfile === 'ambient' ? 8 : 4
-  return beatIndex % bar === 0 || kick >= HEADROOM_PEAK_KICK
-}
-
-const HEADROOM_HOLD_MS = 450
-const HEADROOM_DECAY_MS = 350
-
-export function headroomEnvelope(elapsedMs: number): number {
-  if (elapsedMs < 0) return 0
-  if (elapsedMs < HEADROOM_HOLD_MS) return 1
-  return Math.max(0, 1 - (elapsedMs - HEADROOM_HOLD_MS) / HEADROOM_DECAY_MS)
-}
-
 // --- Filtri di Filter Psiche come filtro SVG --------------------------------
 
 // Palette della visita: costruita dalla tinta del nodo, così l'animazione
@@ -212,6 +179,17 @@ function tableOf(fn: (x: number) => Vec3): [string, string, string] {
     for (let c = 0; c < 3; c++) channels[c].push(clamp01(value[c]))
   }
   return channels.map((values) => values.map((v) => v.toFixed(4)).join(' ')) as [string, string, string]
+}
+
+// Il nero dell'SVG resta nero (disp. Capo Supremo 2026-11-28: «non deve
+// cambiare il fondo nero»): sul nero puro la tabella vale 0 e sale al colore
+// della variante entro il primo campione (luminanza 1/16).
+function keepBlack(fn: (x: number) => Vec3): (x: number) => Vec3 {
+  return (x) => {
+    const k = clamp01(x * (TABLE_SAMPLES - 1))
+    const value = fn(x)
+    return [value[0] * k, value[1] * k, value[2] * k]
+  }
 }
 
 function transfer(tables: [string, string, string], input: string, result: string): string {
@@ -257,10 +235,10 @@ export function psicheFilterPrimitives(variant: FilterPsicheVariant, palette: re
     )
   }
   if (variant === 'acid-duotone') {
-    const tables = tableOf((light) => {
+    const tables = tableOf(keepBlack((light) => {
       const shadow = mixColor(c[0], c[2], light * 1.7)
       return mixColor(shadow, c[4], (light - 0.42) * 1.72)
-    })
+    }))
     return `<feColorMatrix type="matrix" values="${GRAY_MATRIX}" result="gray"/>${transfer(tables, 'gray', 'tone')}`
   }
   if (variant === 'solarized-echo') {
@@ -275,13 +253,13 @@ export function psicheFilterPrimitives(variant: FilterPsicheVariant, palette: re
   }
   // thermal-dream: rampa della palette sulla luminanza, 18% di canali
   // ruotati (b, r, g).
-  const tables = tableOf((light) =>
+  const tables = tableOf(keepBlack((light) =>
     light < 0.34
       ? mixColor(c[0], c[1], light / 0.34)
       : light < 0.68
         ? mixColor(c[1], c[3], (light - 0.34) / 0.34)
         : mixColor(c[3], c[4], (light - 0.68) / 0.32),
-  )
+  ))
   return (
     `<feColorMatrix in="SourceGraphic" type="matrix" values="${GRAY_MATRIX}" result="gray"/>` +
     transfer(tables, 'gray', 'ramp') +
@@ -293,13 +271,9 @@ export function psicheFilterPrimitives(variant: FilterPsicheVariant, palette: re
 // --- Preparazione del markup -----------------------------------------------
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
-const XLINK_NS = 'http://www.w3.org/1999/xlink'
 const CONTENT_ID = 'mrs-node-content'
 const FILTER_ID = 'mrs-node-psiche'
 const KEEP_AT_ROOT = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'animate', 'animateTransform', 'animateMotion', 'set'])
-
-export const HEADROOM_BANDS = 4
-export const HEADROOM_BANDS_LOW_POWER = 2
 
 export type PreparedSvgMarkup = {
   svg: SVGSVGElement
@@ -308,14 +282,12 @@ export type PreparedSvgMarkup = {
 
 /**
  * Prepara l'SVG: tutto il contenuto in un gruppo con il filtro della
- * variante, più le bande del glitch (`<use>` dello stesso gruppo, ognuna con
- * il proprio ritaglio) nascoste finché non servono.
+ * variante.
  */
 export function prepareAnimatedSvgMarkup(
   text: string,
   variant: FilterPsicheVariant,
   palette: readonly string[],
-  bands: number,
 ): PreparedSvgMarkup | null {
   const parsed = new DOMParser().parseFromString(text, 'image/svg+xml')
   const svg = parsed.documentElement as unknown as SVGSVGElement
@@ -359,39 +331,6 @@ export function prepareAnimatedSvgMarkup(
   ).documentElement.firstElementChild
   if (filter) defs.appendChild(doc.importNode(filter, true))
 
-  const tears = doc.createElementNS(SVG_NS, 'g')
-  tears.setAttribute('data-mrs-headroom', 'true')
-  tears.setAttribute('display', 'none')
-  for (let i = 0; i < bands; i++) {
-    const clip = doc.createElementNS(SVG_NS, 'clipPath')
-    clip.setAttribute('id', `mrs-node-band-${i}`)
-    const rect = doc.createElementNS(SVG_NS, 'rect')
-    // Le bande attraversano tutto il quadro in larghezza anche spostate.
-    rect.setAttribute('x', String(vx - vw * 2))
-    rect.setAttribute('width', String(vw * 5))
-    rect.setAttribute('y', String(vy))
-    rect.setAttribute('height', '0')
-    clip.appendChild(rect)
-    defs.appendChild(clip)
-    const band = doc.createElementNS(SVG_NS, 'g')
-    band.setAttribute('clip-path', `url(#mrs-node-band-${i})`)
-    const use = doc.createElementNS(SVG_NS, 'use')
-    use.setAttribute('href', `#${CONTENT_ID}`)
-    use.setAttributeNS(XLINK_NS, 'xlink:href', `#${CONTENT_ID}`)
-    band.appendChild(use)
-    for (const tint of ['rgb(0,255,255)', 'rgb(255,0,255)']) {
-      const fringe = doc.createElementNS(SVG_NS, 'rect')
-      fringe.setAttribute('fill', tint)
-      fringe.setAttribute('opacity', '0.85')
-      fringe.setAttribute('style', 'mix-blend-mode:screen')
-      fringe.setAttribute('y', String(vy - vh))
-      fringe.setAttribute('height', String(vh * 3))
-      fringe.setAttribute('width', String(Math.max(2, vw * 0.01)))
-      band.appendChild(fringe)
-    }
-    tears.appendChild(band)
-  }
-  svg.appendChild(tears)
   return { svg, viewBox: [vx, vy, vw, vh] }
 }
 
@@ -410,8 +349,6 @@ export type SvgNodeInput = {
   energy: number
   regime: BrainBioRegime
   lowPowerMode: boolean
-  // Fermo reale dei frame: il glitch lo maschera, come nella rete.
-  stalled: boolean
 }
 
 export type ConstellationSvgNode = {
@@ -427,23 +364,31 @@ export type ConstellationSvgNode = {
 
 const SILENT_BANDS: BandEnergies = { low: 0, lowMid: 0, mid: 0, high: 0 }
 // Disp. Capo Supremo 2026-11-11: «le animate sempre a sfondo scuro e non a
-// piena opacità». Fondo quasi nero fisso (quello della rete) e SVG al 75%.
-export const SVG_NODE_BACKGROUND = '#050304'
+// piena opacità». Fondo nero puro, uguale al nero degli SVG (2026-11-28: il
+// quasi nero della rete faceva bande ai lati), SVG al 75%.
+export const SVG_NODE_BACKGROUND = '#000000'
 export const SVG_NODE_OPACITY = 0.75
 // Solo le varianti di Filter Psiche che lasciano scuro il buio: le altre
 // (inverted-pulse, chromatic-negative, solarized-echo) schiariscono i fondi
-// scuri. Il lampo d'inversione sul beat resta, contenuto.
+// scuri.
 export const SVG_NODE_VARIANTS: readonly FilterPsicheVariant[] = ['acid-duotone', 'thermal-dream']
-const SVG_NODE_MAX_INVERT = 0.12
+
+// Filtro CSS dei colori a ritmo, senza toccare il nero (disp. Capo Supremo
+// 2026-11-28): niente lampo d'inversione (portava il nero al 12% di grigio)
+// e contrasto mai sotto 1 (sotto 1 solleva il nero). Tinta, saturazione e
+// luminosità moltiplicano e lasciano il nero com'è.
+export function svgNodeColorFilter(dynamics: {
+  hueDegrees: number
+  contrast: number
+  saturation: number
+  brightness: number
+}): string {
+  return (
+    `hue-rotate(${dynamics.hueDegrees.toFixed(1)}deg) contrast(${Math.max(1, dynamics.contrast).toFixed(3)}) ` +
+    `saturate(${dynamics.saturation.toFixed(3)}) brightness(${dynamics.brightness.toFixed(3)})`
+  )
+}
 const SNAPSHOT_MAX_WIDTH = 960
-const HEADROOM_STEP_MS = 1_000 / 12
-const HEADROOM_STEP_MS_LOW_POWER = 1_000 / 8
-const HEADROOM_MAX_SHIFT = 0.22
-const HEADROOM_BAND_HEIGHT = [0.04, 0.14] as const
-const SCANLINES =
-  'repeating-linear-gradient(0deg, rgba(0,0,0,0.7) 0 2px, rgba(0,0,0,0) 2px 4px)'
-const NEON_LINES =
-  'repeating-linear-gradient(90deg, rgba(255,255,255,0.38) 0 2px, rgba(0,0,0,0) 2px 9px)'
 
 let previousVariant: FilterPsicheVariant | null = null
 
@@ -482,7 +427,7 @@ async function rasterizeSvg(
       b += data[i + 2]
     }
     const count = (data.length / 4) * 255
-    // Colore del campo: quello dell'SVG come appare, al 75% sul fondo scuro.
+    // Colore del campo: quello dell'SVG come appare, alla sua opacità sul fondo scuro.
     const color: Vec3 = [r / count, g / count, b / count].map(
       (v, i) => v * SVG_NODE_OPACITY + hexToUnit(SVG_NODE_BACKGROUND)[i] * (1 - SVG_NODE_OPACITY),
     ) as Vec3
@@ -525,10 +470,9 @@ export async function createConstellationSvgNode(
   const variant = pickNodeVariant(previousVariant)
   previousVariant = variant
   const palette = psichePaletteFromHue(options.hue)
-  const bandCount = options.lowPowerMode ? HEADROOM_BANDS_LOW_POWER : HEADROOM_BANDS
-  const prepared = prepareAnimatedSvgMarkup(source.text, variant, palette, bandCount)
+  const prepared = prepareAnimatedSvgMarkup(source.text, variant, palette)
   if (!prepared) return null
-  const { svg: parsedSvg, viewBox } = prepared
+  const { svg: parsedSvg } = prepared
   const startSeconds = pickSvgStartSeconds()
   const snapshotSvg = parsedSvg.cloneNode(true) as SVGSVGElement
   shiftAnimationBegins(snapshotSvg, startSeconds)
@@ -559,28 +503,8 @@ export async function createConstellationSvgNode(
     display: 'block',
     opacity: String(SVG_NODE_OPACITY),
   })
-  const makeLayer = (image: string, blend: string) => {
-    const layer = document.createElement('div')
-    Object.assign(layer.style, {
-      position: 'absolute',
-      inset: '0',
-      opacity: '0',
-      pointerEvents: 'none',
-      backgroundImage: image,
-      mixBlendMode: blend,
-    })
-    return layer
-  }
-  const scanlines = makeLayer(SCANLINES, 'multiply')
-  const neon = makeLayer(NEON_LINES, 'screen')
-  shadow.append(svg, neon, scanlines)
+  shadow.append(svg)
   parent.appendChild(host)
-
-  const tears = svg.querySelector('[data-mrs-headroom]')
-  const bandGroups = tears ? Array.from(tears.children) : []
-  const clipRects = Array.from(svg.querySelectorAll('[id^="mrs-node-band-"] > rect'))
-  const [vx, vy, vw, vh] = viewBox
-  const fringeWidth = Math.max(2, vw * 0.01)
 
   // L'orologio SMIL è nostro: fermo, avanzato solo dal suono.
   const smil = svg as SVGSVGElement & { pauseAnimations?: () => void; setCurrentTime?: (t: number) => void }
@@ -593,38 +517,7 @@ export async function createConstellationSvgNode(
   let lastClockSet = startSeconds
   let lastMotionAt = Number.NaN
   let lastFilter = ''
-  let lastBeatIndex: number | null = null
-  let lastBurstBeat: number | null = null
-  let burstAt = Number.NEGATIVE_INFINITY
-  let lastStep = -1
-  let tearsVisible = false
   const smoother = new BrainCanvasMotionSmoother()
-
-  const setTears = (visible: boolean) => {
-    if (!tears || visible === tearsVisible) return
-    tearsVisible = visible
-    tears.setAttribute('display', visible ? 'inline' : 'none')
-  }
-
-  const drawTears = (elapsed: number, lowPower: boolean) => {
-    const step = Math.floor(elapsed / (lowPower ? HEADROOM_STEP_MS_LOW_POWER : HEADROOM_STEP_MS))
-    if (step === lastStep) return
-    lastStep = step
-    bandGroups.forEach((group, index) => {
-      const rect = clipRects[index]
-      if (!rect) return
-      const [minBand, maxBand] = HEADROOM_BAND_HEIGHT
-      const bandHeight = vh * (minBand + Math.random() * (maxBand - minBand))
-      const y = vy + Math.random() * (vh - bandHeight)
-      const shift = (Math.random() - 0.5) * 2 * vw * HEADROOM_MAX_SHIFT
-      rect.setAttribute('y', y.toFixed(1))
-      rect.setAttribute('height', bandHeight.toFixed(1))
-      group.firstElementChild?.setAttribute('transform', `translate(${shift.toFixed(1)} 0)`)
-      const fringes = group.querySelectorAll('rect')
-      fringes[0]?.setAttribute('x', (vx + shift - fringeWidth / 2).toFixed(1))
-      fringes[1]?.setAttribute('x', (vx + shift + vw - fringeWidth / 2).toFixed(1))
-    })
-  }
 
   return {
     name: source.name,
@@ -684,49 +577,13 @@ export async function createConstellationSvgNode(
           highColorMix: smooth.high,
         }
         const dynamics = calculateFilterPsicheColorDynamics(motion, input.regime)
-        // Il colpo d'inversione di Filter Psiche (strato `inverted-pulse` in
-        // `screen`/`difference`): pieno sui beat forti, lieve altrimenti.
-        const invert = Math.min(
-          SVG_NODE_MAX_INVERT,
-          clamp01(motion.beat > 0.52 ? dynamics.inverseAlpha * 0.9 : dynamics.inverseAlpha * 0.25),
-        )
-        const filter =
-          `hue-rotate(${dynamics.hueDegrees.toFixed(1)}deg) contrast(${dynamics.contrast.toFixed(3)}) ` +
-          `saturate(${dynamics.saturation.toFixed(3)}) brightness(${dynamics.brightness.toFixed(3)}) ` +
-          `invert(${invert.toFixed(3)})`
+        const filter = svgNodeColorFilter(dynamics)
         if (filter !== lastFilter) {
           lastFilter = filter
           svg.style.filter = filter
         }
       }
 
-      // Glitch Max Headroom: beat forte a inizio battuta, o fermo reale.
-      if (audible && rhythm && rhythm.beat && rhythm.beatIndex !== lastBeatIndex) {
-        lastBeatIndex = rhythm.beatIndex
-        const kick = clamp01(Math.max(rhythm.beatPulse, rhythm.kickEnvelope))
-        if (shouldBurstHeadroom(rhythm.beatIndex, kick, lastBurstBeat, input.settings?.motionProfile)) {
-          lastBurstBeat = rhythm.beatIndex
-          burstAt = now
-          lastStep = -1
-        }
-      }
-      if (input.stalled) {
-        burstAt = now
-        lastStep = -1
-      }
-      const elapsed = now - burstAt
-      const envelope = headroomEnvelope(elapsed)
-      if (envelope > 0.01) {
-        setTears(true)
-        drawTears(elapsed, input.lowPowerMode)
-        if (tears) (tears as SVGGElement).style.opacity = String(envelope)
-        scanlines.style.opacity = String(envelope * 0.8)
-        neon.style.opacity = String(envelope * 0.35)
-      } else if (tearsVisible) {
-        setTears(false)
-        scanlines.style.opacity = '0'
-        neon.style.opacity = '0'
-      }
     },
     destroy() {
       destroyed = true

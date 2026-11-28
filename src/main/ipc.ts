@@ -27,7 +27,9 @@ import {
 import { vectorizeBrainImageOffMainThread } from './brainVectorizerClient'
 import {
   listAnimatedSvgs,
+  listDominaImages,
   readAnimatedSvg,
+  readDominaImage,
   readBrainConfigFile,
   writeBrainPhrasesFile,
 } from './brainConfigFiles'
@@ -42,6 +44,9 @@ import {
   queryDreamImageEntries,
   saveDreamImage,
 } from './dreamImageArchiveStorage'
+import { createDominaKeyDetector } from '@shared/varcoDominaKey'
+
+const dominaKeyDetector = createDominaKeyDetector()
 
 export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.getDisplays, () => getAllDisplayInfo())
@@ -89,6 +94,22 @@ export function registerIpcHandlers(): void {
     IPC_CHANNELS.readAnimatedSvg,
     (_event, fileName: string) => readAnimatedSvg(fileName),
   )
+
+  ipcMain.handle(IPC_CHANNELS.listDominaImages, () => listDominaImages())
+
+  ipcMain.handle(
+    IPC_CHANNELS.readDominaImage,
+    (_event, fileName: string) => readDominaImage(fileName),
+  )
+
+  // VARCO DOMINA (PIANO-067): le pressioni di `D` arrivano da Control o da
+  // Output; il doppio si riconosce qui, una volta sola per entrambe.
+  ipcMain.on(IPC_CHANNELS.dominaKey, () => {
+    if (!dominaKeyDetector.press(Date.now())) return
+    const output = getOutputWindow()
+    if (!output || output.isDestroyed()) return
+    output.webContents.send(IPC_CHANNELS.dominaToggle)
+  })
 
   ipcMain.handle(
     IPC_CHANNELS.writeBrainPhrasesFile,

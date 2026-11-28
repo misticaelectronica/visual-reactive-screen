@@ -36,6 +36,12 @@ const PSY_MID_GLOW_GAIN = 1.72
 const PSY_HIGH_DETAIL_GAIN = 1.55
 const PSY_TRAIL_AUDIO_GAIN = 1.30
 const PSY_SUB_MOVEMENT_FALLBACK = 0.42
+// Oltre questa distanza (unità di forma) due punti consecutivi appartengono
+// a tratti diversi: il segmento fra loro non si disegna (intrecci).
+const PSY_JUMP_DISTANCE = 0.32
+// Livelli di visibilità dei segmenti: un segmento che sparisce o compare
+// passa per gradi invece di scattare.
+const PSY_STROKE_LEVELS = 3
 const PSY_KICK_MOVEMENT_FALLBACK = 0.22
 
 type PsyTransitionPhase = 'depart' | 'fusion' | 'arrive'
@@ -100,6 +106,13 @@ export type PsyHypMorphingState = {
   transitionStartTime: number
   transitionDurationMs: number
   cycleSeed: number
+  /**
+   * Seme stabile per tutto ciò che si muove nel tempo (rotazione, centro,
+   * zoom, deformazione, rotture della linea): non cambia da una forma
+   * all'altra, altrimenti ogni nuovo ciclo farebbe saltare il quadro.
+   * `cycleSeed` resta solo per generare la forma nuova.
+   */
+  flowSeed: number
   direction: 1 | -1
   lfoPhaseA: number
   lfoPhaseB: number
@@ -140,13 +153,20 @@ function easeInOutSine(x: number): number {
   return -(Math.cos(Math.PI * k) - 1) / 2
 }
 
-function psyEase(x: number, _t: number, seed: number): number {
+// La forma non si ferma mai (disp. Capo Supremo 2026-11-28: «le forme si
+// trasformino sempre invece di scattare da una ad un'altra»): metà lineare,
+// metà sinusoide, così la velocità ai capi del passaggio non va a zero e il
+// passaggio seguente riparte senza sosta.
+export function psyEase(x: number): number {
   const k = clamp(x, 0, 1)
-  const s = smootherstep(k)
-  const wobble =
-    Math.sin(k * Math.PI * 2 + seed) * 0.003 +
-    Math.sin(k * Math.PI * 6 + seed * 1.7) * 0.0015
-  return clamp(s + wobble, 0, 1)
+  return lerp(k, easeInOutSine(k), 0.55)
+}
+
+// Peso della fase di fusione, continuo: prima le impostazioni cambiavano a
+// gradino a 0.35 e 0.65 del passaggio (scatti di deformazione, alpha, blur).
+function fusionWeight(progress: number): number {
+  const p = clamp(progress, 0, 1)
+  return smootherstep((p - 0.2) / 0.25) * (1 - smootherstep((p - 0.55) / 0.25))
 }
 
 function transitionPhase(progress: number): PsyTransitionPhase {
@@ -155,7 +175,7 @@ function transitionPhase(progress: number): PsyTransitionPhase {
   return 'fusion'
 }
 
-function phaseSettings(phase: PsyTransitionPhase): {
+type PsyPhaseConfig = {
   recognitionBoost: number
   deformationMultiplier: number
   structureAlphaMultiplier: number
@@ -164,21 +184,20 @@ function phaseSettings(phase: PsyTransitionPhase): {
   noiseMultiplier: number
   blurMultiplier: number
   auraMultiplier: number
-} {
-  if (phase === 'fusion') {
-    return {
-      recognitionBoost: 1.05,
-      deformationMultiplier: 0.92,
-      structureAlphaMultiplier: 1.08,
-      trailMultiplier: 0.95,
-      twistMultiplier: 0.92,
-      noiseMultiplier: 0.82,
-      blurMultiplier: 0.78,
-      auraMultiplier: 0.96,
-    }
-  }
+}
 
-  return {
+const PSY_FUSION_CONFIG: PsyPhaseConfig = {
+  recognitionBoost: 1.05,
+  deformationMultiplier: 0.92,
+  structureAlphaMultiplier: 1.08,
+  trailMultiplier: 0.95,
+  twistMultiplier: 0.92,
+  noiseMultiplier: 0.82,
+  blurMultiplier: 0.78,
+  auraMultiplier: 0.96,
+}
+
+const PSY_RECOGNITION_CONFIG: PsyPhaseConfig = {
     recognitionBoost: 1.55,
     deformationMultiplier: 0.38,
     structureAlphaMultiplier: 1.72,
@@ -187,7 +206,15 @@ function phaseSettings(phase: PsyTransitionPhase): {
     noiseMultiplier: 0.45,
     blurMultiplier: 0.56,
     auraMultiplier: 0.58,
+}
+
+export function phaseSettings(progress: number): PsyPhaseConfig {
+  const f = fusionWeight(progress)
+  const out = { ...PSY_RECOGNITION_CONFIG }
+  for (const key of Object.keys(out) as (keyof PsyPhaseConfig)[]) {
+    out[key] = lerp(PSY_RECOGNITION_CONFIG[key], PSY_FUSION_CONFIG[key], f)
   }
+  return out
 }
 
 function updateEnvelope(current: number, target: number, attack: number, release: number): number {
@@ -436,6 +463,7 @@ function initPsyHypMorphingState(now: number, preset: PsyHypPreset, rng: () => n
     transitionStartTime: now,
     transitionDurationMs: randomTransitionDuration(rng),
     cycleSeed: seed,
+    flowSeed: randomSeed(rng),
     direction: rng() > 0.5 ? 1 : -1,
     lfoPhaseA: rng() * Math.PI * 2,
     lfoPhaseB: rng() * Math.PI * 2,
@@ -466,11 +494,17 @@ function updatePsyHypMorphingState(
     transitionStartTime: now,
     transitionDurationMs: randomTransitionDuration(rng),
     cycleSeed: seed,
-    direction: rng() > 0.5 ? 1 : -1,
-    lfoPhaseA: rng() * Math.PI * 2,
-    lfoPhaseB: rng() * Math.PI * 2,
-    lfoPhaseC: rng() * Math.PI * 2,
-    transitionCache: createTransitionCache(current, next, now, seed, preset, quality),
+    // flowSeed, direzione e fasi restano quelli di prima: continuità.
+    // La forma di partenza è esattamente quella appena raggiunta.
+    transitionCache: createTransitionCache(
+      current,
+      next,
+      now,
+      seed,
+      preset,
+      quality,
+      state.transitionCache.nextPoints,
+    ),
   }
 }
 
@@ -743,7 +777,11 @@ function resamplePoints(points: Point[], targetCount: number, closed: boolean): 
   const path = closed ? [...points, points[0]] : points
   const lengths: number[] = [0]
   for (let i = 1; i < path.length; i++) {
-    lengths.push(lengths[i - 1] + pointDistance(path[i - 1], path[i]))
+    // Un salto fra due tratti separati (righe della griglia, corsie
+    // dell'onda, rami della radice) non è linea: nessun punto ci cade sopra,
+    // altrimenti diventa un segmento che attraversa la figura (intreccio).
+    const distance = pointDistance(path[i - 1], path[i])
+    lengths.push(lengths[i - 1] + (distance > PSY_JUMP_DISTANCE ? 0 : distance))
   }
 
   const total = lengths[lengths.length - 1]
@@ -836,12 +874,17 @@ function createTransitionCache(
   seed: number,
   preset: PsyHypPreset,
   quality: PsyHypQuality = 'balanced',
+  startPoints?: Point[],
 ): PsyHypTransitionCache {
   const profileA = findProfile(preset, currentShapeId)
   const profileB = findProfile(preset, nextShapeId)
   const pointCount = Math.max(pointCountForShape(currentShapeId, quality), pointCountForShape(nextShapeId, quality))
   const t = now * 0.001
-  const currentPoints = buildStableShapePoints(currentShapeId, t, seed, profileA, pointCount)
+  const currentPoints = startPoints && startPoints.length > 0
+    ? startPoints.length === pointCount
+      ? startPoints
+      : resamplePoints(startPoints, pointCount, isClosedProfile(profileA))
+    : buildStableShapePoints(currentShapeId, t, seed, profileA, pointCount)
   const nextPointsRaw = buildStableShapePoints(nextShapeId, t, seed + 1013, profileB, pointCount)
   const nextPoints = alignPointSequence(currentPoints, nextPointsRaw, isClosedProfile(profileA) && isClosedProfile(profileB))
 
@@ -879,14 +922,42 @@ function morphPoints(pointsA: Point[], pointsB: Point[], progress: number, bodyT
   return points
 }
 
+/**
+ * Rilassamento a metà passaggio: i punti si avvicinano alla media dei
+ * vicini, così la forma intermedia è una curva sinuosa invece di un
+ * groviglio di linee che si incrociano. Peso nullo ai capi (A e B restano
+ * riconoscibili), massimo a metà.
+ */
+export function relaxPoints(points: Point[], progress: number, closed: boolean): Point[] {
+  const weight = Math.sin(clamp(progress, 0, 1) * Math.PI) * 0.65
+  if (weight < 0.01 || points.length < 5) return points
+  let current = points
+  for (let pass = 0; pass < 4; pass++) {
+    const next: Point[] = current.map((point, i) => {
+      const n = current.length
+      const previous = closed ? current[(i - 1 + n) % n] : current[Math.max(0, i - 1)]
+      const following = closed ? current[(i + 1) % n] : current[Math.min(n - 1, i + 1)]
+      const reach = Math.max(pointDistance(previous, point), pointDistance(point, following))
+      if (reach > PSY_JUMP_DISTANCE) return point
+      return { ...point, x: (previous.x + point.x * 2 + following.x) * 0.25, y: (previous.y + point.y * 2 + following.y) * 0.25 }
+    })
+    current = next
+  }
+  return points.map((point, i) => ({
+    ...point,
+    x: lerp(point.x, current[i].x, weight),
+    y: lerp(point.y, current[i].y, weight),
+  }))
+}
+
 function applyPsyDeformation(
   points: Point[],
   t: number,
   seed: number,
   audio: PsyHypAudioEnvelope,
-  phase: PsyTransitionPhase,
+  progress: number,
 ): Point[] {
-  const phaseConfig = phaseSettings(phase)
+  const phaseConfig = phaseSettings(progress)
   const highDetail = clamp(audio.highDetail, 0, 0.10)
   const twistAmount =
     (0.10 + audio.bodyTwist * 0.08 + Math.sin(t * 0.09 + seed) * 0.035) *
@@ -913,26 +984,90 @@ function applyPsyDeformation(
   })
 }
 
-function buildPath(ctx: CanvasRenderingContext2D, points: Point[], scale: number, closedness: number, seed: number) {
-  if (points.length === 0) return
+function midpoint(a: Point, b: Point): Point {
+  return { x: (a.x + b.x) * 0.5, y: (a.y + b.y) * 0.5 }
+}
+
+/** Curva chiusa e continua per il riempimento: nessuna rottura che possa scattare. */
+function buildFillPath(ctx: CanvasRenderingContext2D, points: Point[], scale: number) {
+  const n = points.length
+  if (n < 3) return
   ctx.beginPath()
-  ctx.moveTo(points[0].x * scale, points[0].y * scale)
-
-  for (let i = 1; i < points.length; i++) {
-    const point = points[i]
-    const previous = points[i - 1]
-    const broken = closedness < 0.35 && i % 11 === 0
-    const granularBreak = seededUnit(seed, i) < 0.035
-    if (broken || granularBreak || (point.alpha ?? 1) < 0.12 || (previous.alpha ?? 1) < 0.12) {
-      ctx.moveTo(point.x * scale, point.y * scale)
-    } else {
-      const cx = (previous.x + point.x) * 0.5 * scale
-      const cy = (previous.y + point.y) * 0.5 * scale
-      ctx.quadraticCurveTo(previous.x * scale, previous.y * scale, cx, cy)
-    }
+  const start = midpoint(points[n - 1], points[0])
+  ctx.moveTo(start.x * scale, start.y * scale)
+  for (let k = 0; k < n; k++) {
+    const control = points[k]
+    const end = midpoint(control, points[(k + 1) % n])
+    ctx.quadraticCurveTo(control.x * scale, control.y * scale, end.x * scale, end.y * scale)
   }
+  ctx.closePath()
+}
 
-  if (closedness > 0.72) ctx.closePath()
+/**
+ * Visibilità continua di ogni tratto della linea. Prima un tratto spariva o
+ * compariva di colpo (alpha sotto 0.12, rottura ogni 11 punti sotto
+ * chiusura 0.35, chiusura sopra 0.72), e i salti fra tratti separati
+ * venivano disegnati come lunghe linee incrociate. Ora ogni causa sfuma.
+ */
+export function psyStrokeSegmentVisibility(
+  previous: Point,
+  control: Point,
+  following: Point,
+  index: number,
+  count: number,
+  closedness: number,
+  seed: number,
+): number {
+  const reach = Math.max(pointDistance(previous, control), pointDistance(control, following))
+  const distanceVisibility = 1 - clamp((reach - 0.2) / (PSY_JUMP_DISTANCE + 0.1 - 0.2), 0, 1)
+  const alpha = Math.min(previous.alpha ?? 1, control.alpha ?? 1, following.alpha ?? 1)
+  const alphaVisibility = clamp((alpha - 0.06) / 0.12, 0, 1)
+  const wraps = index === 0 || index === count - 1
+  const closeVisibility = wraps ? clamp((closedness - 0.62) / 0.2, 0, 1) : 1
+  const brokenVisibility = index % 11 === 0 ? clamp((closedness - 0.25) / 0.2, 0, 1) : 1
+  const granular = seededUnit(seed, index) < 0.035 ? 0 : 1
+  return distanceVisibility * alphaVisibility * closeVisibility * brokenVisibility * granular
+}
+
+function strokeSmoothPath(
+  ctx: CanvasRenderingContext2D,
+  points: Point[],
+  scale: number,
+  closedness: number,
+  seed: number,
+) {
+  const n = points.length
+  if (n < 3) return
+  const baseAlpha = ctx.globalAlpha
+  const levels: number[] = new Array(n)
+  for (let k = 0; k < n; k++) {
+    const visibility = psyStrokeSegmentVisibility(
+      points[(k - 1 + n) % n], points[k], points[(k + 1) % n], k, n, closedness, seed,
+    )
+    levels[k] = Math.ceil(visibility * PSY_STROKE_LEVELS - 0.001)
+  }
+  for (let level = 1; level <= PSY_STROKE_LEVELS; level++) {
+    let open = false
+    let drawn = false
+    ctx.beginPath()
+    for (let k = 0; k < n; k++) {
+      if (levels[k] !== level) {
+        open = false
+        continue
+      }
+      const control = points[k]
+      const start = midpoint(points[(k - 1 + n) % n], control)
+      const end = midpoint(control, points[(k + 1) % n])
+      if (!open) ctx.moveTo(start.x * scale, start.y * scale)
+      ctx.quadraticCurveTo(control.x * scale, control.y * scale, end.x * scale, end.y * scale)
+      open = true
+      drawn = true
+    }
+    if (!drawn) continue
+    ctx.globalAlpha = baseAlpha * (level / PSY_STROKE_LEVELS)
+    ctx.stroke()
+  }
+  ctx.globalAlpha = baseAlpha
 }
 
 function drawCoreDetails(
@@ -1143,18 +1278,22 @@ function drawPsyShapeLayer(
   colors: { base: RGBColor; intensity: RGBColor; flash: RGBColor; complementary: RGBColor },
   layer: LayerSpec,
   recognitionBias: number,
-  phase: PsyTransitionPhase,
+  transitionProgress: number,
 ) {
   const screenMin = Math.min(width, height)
   const screenMax = Math.max(width, height)
-  const kind = progress < 0.5 ? profileA.kind : profileB.kind
-  const fieldLike = kind === 'fogField' || kind === 'waveField' || kind === 'radiant'
-  const largeMass = kind === 'orbitalBody' || kind === 'lunar' || kind === 'aperture' || kind === 'grid'
-  const baseSize = fieldLike ? screenMax * 0.50 : screenMin * (largeMass ? 0.62 : 0.52)
+  // Misura di A e di B mescolate col passaggio: prima a metà la misura
+  // cambiava di colpo dalla famiglia di A a quella di B.
+  const sizeForKind = (kind: PsyHypDrawProfile['kind']) => {
+    const fieldLike = kind === 'fogField' || kind === 'waveField' || kind === 'radiant'
+    const largeMass = kind === 'orbitalBody' || kind === 'lunar' || kind === 'aperture' || kind === 'grid'
+    return fieldLike ? screenMax * 0.50 : screenMin * (largeMass ? 0.62 : 0.52)
+  }
+  const baseSize = lerp(sizeForKind(profileA.kind), sizeForKind(profileB.kind), progress)
   const size = baseSize * PSY_DEFAULT_SCALE * PSY_SCREEN_COVERAGE
   const lfoSlow = Math.sin(t * 0.11 + seed)
   const lfoMedium = Math.sin(t * 0.31 + seed * 1.7)
-  const phaseConfig = phaseSettings(phase)
+  const phaseConfig = phaseSettings(transitionProgress)
   const breath = audio.reactiveLow * 0.10 + audio.subBounce * 0.18
   const presence = audio.midGlow * 0.35
   const microDetail = audio.highDetail * 0.14
@@ -1166,8 +1305,21 @@ function drawPsyShapeLayer(
     Math.sin(t * 0.13 * layer.speed * (1 + audio.reactiveLowMid * 0.18) + seed * 2.0) * 0.08
 
   const closedness = lerp(profileA.closure, profileB.closure, progress)
-  const drawFill = layer.name !== 'structure' && (profileA.fillAllowed || profileB.fillAllowed || closedness > 0.52)
-  const drawStroke = profileA.strokeAllowed || profileB.strokeAllowed || closedness < 0.38
+  // Riempimento e contorno sfumano col passaggio: prima si accendevano o
+  // spegnevano di colpo al cambio di forma (picchi di un frame su tutto il
+  // quadro) perché dipendevano dalla coppia di profili, che cambia a ogni ciclo.
+  const fillWeight = layer.name === 'structure'
+    ? 0
+    : Math.max(
+        lerp(profileA.fillAllowed ? 1 : 0, profileB.fillAllowed ? 1 : 0, progress),
+        clamp((closedness - 0.42) / 0.2, 0, 1),
+      )
+  const strokeWeight = Math.max(
+    lerp(profileA.strokeAllowed ? 1 : 0, profileB.strokeAllowed ? 1 : 0, progress),
+    clamp((0.48 - closedness) / 0.2, 0, 1),
+  )
+  const drawFill = fillWeight > 0.01
+  const drawStroke = strokeWeight > 0.01
   const layerScale = size * layer.scale * zoom * (1 + lfoSlow * 0.018)
   const structureAlpha = clamp(
     (0.22 + recognitionBias * 0.18 + (layer.name === 'structure' ? 0.08 : 0)) *
@@ -1205,28 +1357,39 @@ function drawPsyShapeLayer(
   ctx.globalCompositeOperation = layer.name === 'structure' ? 'lighter' : 'screen'
 
   if (drawFill) {
-    buildPath(ctx, points, layerScale, closedness, seed)
+    buildFillPath(ctx, points, layerScale)
     const gradient = ctx.createRadialGradient(0, 0, 0, 0, 0, layerScale * 0.92)
-    gradient.addColorStop(0, rgba(hotColor, alpha * 0.62 + eventGlow * 0.18))
-    gradient.addColorStop(0.42, rgba(colors.base, alpha * 0.36))
-    gradient.addColorStop(0.78, rgba(colors.complementary, alpha * 0.055))
+    gradient.addColorStop(0, rgba(hotColor, (alpha * 0.62 + eventGlow * 0.18) * fillWeight))
+    gradient.addColorStop(0.42, rgba(colors.base, alpha * 0.36 * fillWeight))
+    gradient.addColorStop(0.78, rgba(colors.complementary, alpha * 0.055 * fillWeight))
     gradient.addColorStop(1, 'rgba(0, 0, 0, 0)')
     ctx.fillStyle = gradient
     ctx.fill()
   }
 
   if (drawStroke) {
-    buildPath(ctx, points, layerScale, closedness, seed + 71)
-    ctx.strokeStyle = rgba(hotColor, alpha * edgeGlow + eventGlow * 0.14)
+    ctx.strokeStyle = rgba(hotColor, (alpha * edgeGlow + eventGlow * 0.14) * strokeWeight)
     ctx.lineWidth = layer.lineWidth * (1 + audio.bodyTwist * 0.8 + recognitionBias * 0.28)
     ctx.lineCap = 'round'
     ctx.lineJoin = 'round'
-    ctx.stroke()
+    strokeSmoothPath(ctx, points, layerScale, closedness, seed + 71)
   }
 
   if (layer.name === 'structure') {
     ctx.filter = `blur(${Math.min(PSY_STRUCTURE_BLUR, layer.blur)}px)`
-    drawCoreDetails(ctx, kind, layerScale, colors, alpha, structureAlpha, t, seed, eventGlow + microDetail * 0.15)
+    // I dettagli di A sfumano mentre quelli di B affiorano, invece di
+    // scambiarsi di colpo a metà passaggio.
+    const detailGlow = eventGlow + microDetail * 0.15
+    if (profileA.kind === profileB.kind) {
+      drawCoreDetails(ctx, profileA.kind, layerScale, colors, alpha, structureAlpha, t, seed, detailGlow)
+    } else {
+      if (progress < 0.98) {
+        drawCoreDetails(ctx, profileA.kind, layerScale, colors, alpha * (1 - progress), structureAlpha, t, seed, detailGlow)
+      }
+      if (progress > 0.02) {
+        drawCoreDetails(ctx, profileB.kind, layerScale, colors, alpha * progress, structureAlpha, t, seed, detailGlow)
+      }
+    }
   }
   ctx.restore()
 }
@@ -1310,8 +1473,8 @@ function renderPsyHypMorphing(args: {
   const rawProgress = (timestamp - state.transitionStartTime) / state.transitionDurationMs
   const progress = clamp(rawProgress, 0, 1)
   const phase = transitionPhase(progress)
-  const phaseConfig = phaseSettings(phase)
-  const finalMorphProgress = psyEase(progress, t, state.cycleSeed)
+  const phaseConfig = phaseSettings(progress)
+  const finalMorphProgress = psyEase(progress)
   const currentRecognition = progress < 0.35 ? 1 - progress / 0.35 : 0
   const nextRecognition = progress > 0.65 ? (progress - 0.65) / 0.35 : 0
   const recognition = Math.max(currentRecognition, nextRecognition)
@@ -1324,12 +1487,17 @@ function renderPsyHypMorphing(args: {
   const profileA = findProfile(preset, state.currentShapeId)
   const profileB = findProfile(preset, state.nextShapeId)
   const cache = state.transitionCache
+  const closedPair = isClosedProfile(profileA) && isClosedProfile(profileB)
   const morphed = applyPsyDeformation(
-    morphPoints(cache.currentPoints, cache.nextPoints, finalMorphProgress, audio.bodyTwist),
+    relaxPoints(
+      morphPoints(cache.currentPoints, cache.nextPoints, finalMorphProgress, audio.bodyTwist),
+      finalMorphProgress,
+      closedPair,
+    ),
     t,
-    state.cycleSeed,
+    state.flowSeed,
     audio,
-    phase,
+    progress,
   )
 
   const base = hexToRgb(colors.baseColor)
@@ -1337,7 +1505,7 @@ function renderPsyHypMorphing(args: {
   const flash = hexToRgb(colors.flashColor)
   const complementary = rotateHue(mixColors(base, intensity, 0.45), Math.sin(t * 0.07 + state.lfoPhaseC) * 18)
   const audioTrailBoost = audio.energy * 0.07 * PSY_TRAIL_AUDIO_GAIN
-  const phaseTrailOffset = phase === 'fusion' ? 0.004 : -0.035 * (1 + recognition * 0.5)
+  const phaseTrailOffset = lerp(-0.035 * (1 + recognition * 0.5), 0.004, fusionWeight(progress))
   const trailRetention = clamp(0.84 + audioTrailBoost + phaseTrailOffset, 0.82, PSY_MAX_TRAIL_RETENTION)
   const trailAlpha = Math.pow(trailRetention, Math.max(1, deltaMs) / 16.67)
   const flashTarget = visualState.flashIntensity ?? (visualState.flashActive ? 1 : 0)
@@ -1366,12 +1534,12 @@ function renderPsyHypMorphing(args: {
       width,
       height,
       t,
-      state.cycleSeed + (layer.name === 'aura' ? 17 : 31),
+      state.flowSeed + (layer.name === 'aura' ? 17 : 31),
       audio,
       { base, intensity, flash, complementary },
       layer,
       recognitionBias,
-      phase,
+      progress,
     )
   }
 
@@ -1418,17 +1586,17 @@ function renderPsyHypMorphing(args: {
       width,
       height,
       t,
-      state.cycleSeed + 47,
+      state.flowSeed + 47,
       audio,
       { base, intensity, flash, complementary },
       structureLayer,
       recognitionBias,
-      phase,
+      progress,
     )
   }
 
   if (preset.id === 'alien-contact') {
-    drawAlienContactBridge(ctx, width, height, t, state.cycleSeed, audio, { base, intensity, flash, complementary })
+    drawAlienContactBridge(ctx, width, height, t, state.flowSeed, audio, { base, intensity, flash, complementary })
   }
 }
 
@@ -1499,18 +1667,23 @@ function updatePsyHypAudioEnvelope(audio: PsyHypAudioEnvelope, bands: BandEnergi
   const subMovement = settings.subMovement ?? PSY_SUB_MOVEMENT_FALLBACK
   const kickMovement = settings.kickMovement ?? PSY_KICK_MOVEMENT_FALLBACK
   audio.subBounce = clamp(audio.reactiveLow * subMovement * PSY_SUB_BOUNCE_GAIN * tuning.subGain, 0, 0.92)
-  audio.kickBounce = clamp(
+  // Colpo, torsione e bagliore passano da un inviluppo proprio: seguivano
+  // i transienti grezzi frame per frame e la forma tremava a scatti.
+  const kickTarget = clamp(
     (audio.lowTransient * kickMovement * PSY_KICK_BOUNCE_GAIN + Math.max(0, bands.low - audio.low) * 0.18) *
       tuning.kickGain,
     0,
     0.38,
   )
-  audio.bodyTwist = clamp(
+  audio.kickBounce = updateEnvelope(audio.kickBounce, kickTarget, 0.22, 0.06)
+  const twistTarget = clamp(
     (audio.reactiveLowMid * PSY_TWIST_GAIN + audio.lowMidTransient * 0.20) * tuning.twistGain,
     0,
     0.72,
   )
-  audio.midGlow = clamp((audio.reactiveMid * PSY_MID_GLOW_GAIN + audio.midTransient * 0.24) * tuning.glowGain, 0, 1.20)
+  audio.bodyTwist = updateEnvelope(audio.bodyTwist, twistTarget, 0.08, 0.04)
+  const glowTarget = clamp((audio.reactiveMid * PSY_MID_GLOW_GAIN + audio.midTransient * 0.24) * tuning.glowGain, 0, 1.20)
+  audio.midGlow = updateEnvelope(audio.midGlow, glowTarget, 0.14, 0.05)
   audio.highDetail = clamp(
     (audio.reactiveHigh * PSY_HIGH_DETAIL_GAIN + audio.highTransient * 0.12) * tuning.detailGain,
     0,
@@ -1663,16 +1836,19 @@ export function createPsyHypMorphingCanvas(
     if (quality === 'balanced' && slowFrameCount > 120) {
       quality = 'low'
       slowFrameCount = 0
+      // Stessa geometria con meno punti: il cambio di qualità non deve
+      // far saltare la forma a metà passaggio.
+      const cache = state.transitionCache
+      const lowCount = pointCountForShape(state.currentShapeId, quality)
+      const closedA = isClosedProfile(findProfile(currentPreset, state.currentShapeId))
+      const closedB = isClosedProfile(findProfile(currentPreset, state.nextShapeId))
       state = {
         ...state,
-        transitionCache: createTransitionCache(
-          state.currentShapeId,
-          state.nextShapeId,
-          motionNow,
-          state.cycleSeed,
-          currentPreset,
-          quality,
-        ),
+        transitionCache: {
+          ...cache,
+          currentPoints: resamplePoints(cache.currentPoints, lowCount, closedA),
+          nextPoints: resamplePoints(cache.nextPoints, lowCount, closedA && closedB),
+        },
       }
       resize()
       if (DEBUG_PSY_PERF) console.info('[psy-hyp-perf] switching to low quality')

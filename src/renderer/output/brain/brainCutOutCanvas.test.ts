@@ -5,6 +5,14 @@ import type { BrainRendererPluginContext } from './brainRendererPlugin'
 import {
   advanceCutOutAnimator,
   buildCutOutAlpha,
+  CUT_OUT_FLUID_ALPHA,
+  cutOutContourPoints,
+  cutOutFluidEnvelope,
+  cutOutFluidDurationMs,
+  cutOutHueDegrees,
+  cutOutSlimeColor,
+  CUT_OUT_FILAMENT_ALPHA,
+  isCutOutSkinPixel,
   createBrainCutOutScene,
   createCutOutAnimatorState,
   cutOutGestureDurationMs,
@@ -136,8 +144,49 @@ describe('buildCutOutAlpha', () => {
     const alpha = buildCutOutAlpha(data, WIDTH, HEIGHT, segmentation, segmentation.elements[0])
     expect(alpha[45 * WIDTH + 80]).toBe(255)
     expect(alpha[10 * WIDTH + 10]).toBe(0)
-    // Il contorno segue il raster: fuori dal disco, a due pixel, è vuoto.
-    expect(alpha[45 * WIDTH + 96]).toBe(0)
+    // Il contorno segue il raster: lontano dal disco è vuoto.
+    expect(alpha[45 * WIDTH + 104]).toBe(0)
+  })
+
+  it('il contorno è sfumato su più pixel (disp. 2026-11-15)', () => {
+    const data = syntheticRaster()
+    const segmentation = segmentCutOutElements(data, WIDTH, HEIGHT, 5)
+    const alpha = buildCutOutAlpha(data, WIDTH, HEIGHT, segmentation, segmentation.elements[0])
+    // Disco di raggio 14 centrato in x=80: lungo il raggio orizzontale il
+    // passaggio da pieno a vuoto attraversa più valori intermedi.
+    const graded = [88, 90, 92, 94, 96, 98].map((x) => alpha[45 * WIDTH + x])
+    expect(graded.filter((value) => value > 0 && value < 255).length).toBeGreaterThanOrEqual(4)
+    for (let i = 1; i < graded.length; i += 1) expect(graded[i]).toBeLessThanOrEqual(graded[i - 1])
+  })
+})
+
+describe('niente movimenti sui visi (disp. 2026-11-15)', () => {
+  it('riconosce la pelle e non i colori pieni', () => {
+    expect(isCutOutSkinPixel(224, 172, 140)).toBe(true)
+    expect(isCutOutSkinPixel(141, 85, 36)).toBe(true)
+    expect(isCutOutSkinPixel(220, 30, 30)).toBe(false)
+    expect(isCutOutSkinPixel(120, 120, 120)).toBe(false)
+    expect(isCutOutSkinPixel(30, 40, 220)).toBe(false)
+  })
+
+  it('un volto e gli occhi dentro non diventano elementi mobili', () => {
+    const data = syntheticRaster()
+    for (let y = 0; y < HEIGHT; y += 1) {
+      for (let x = 0; x < WIDTH; x += 1) {
+        const pixel = (y * WIDTH + x) * 4
+        const inFace = ((x + 0.5 - 125) / 13) ** 2 + ((y + 0.5 - 40) / 17) ** 2 <= 1
+        const inEye = (x + 0.5 - 120) ** 2 + (y + 0.5 - 36) ** 2 <= 9 || (x + 0.5 - 130) ** 2 + (y + 0.5 - 36) ** 2 <= 9
+        const color = inEye ? [20, 20, 30] : inFace ? [224, 172, 140] : null
+        if (color) data.set([...color, 255], pixel)
+      }
+    }
+    const segmentation = segmentCutOutElements(data, WIDTH, HEIGHT, 5)
+    // Il disco rosso resta ritagliabile, il volto e gli occhi no.
+    expect(segmentation.elements.some((element) => element.color[0] > 200 && element.color[1] < 60)).toBe(true)
+    for (const element of segmentation.elements) {
+      const x = element.centroid.x * (WIDTH / segmentation.columns)
+      expect(x < 108 || x > 142).toBe(true)
+    }
   })
 })
 
@@ -278,7 +327,7 @@ describe('advanceCutOutAnimator', () => {
       advanceCutOutAnimator(state, elements, [{ band: 'low', strength: 1 }], 0, options)
       advanceCutOutAnimator(state, elements, [], 10_000, options)
       const pose = state.poses[0]
-      expect(Math.hypot(pose.dx, pose.dy)).toBeLessThanOrEqual(0.0241)
+      expect(Math.hypot(pose.dx, pose.dy)).toBeLessThanOrEqual(0.0351)
       // Nessuna variazione di scala (si leggeva come zoom).
       expect(pose.scale).toBe(1)
     }
@@ -299,6 +348,62 @@ describe('sampleCutOutPose', () => {
     state.gestures[0].elapsedMs = 110
     expect(sampleCutOutPose(state, 0, 1000 / 12)).toEqual(stepped)
     expect(sampleCutOutPose(state, 0).dx).toBeGreaterThan(stepped.dx)
+  })
+})
+
+describe('colata di colore fra contorno vecchio e nuovo', () => {
+  it('nasce invisibile: nessun lampo sul colpo', () => {
+    expect(cutOutFluidEnvelope(0).alpha).toBe(0)
+    expect(cutOutFluidEnvelope(0.1).alpha).toBeLessThan(cutOutFluidEnvelope(0.35).alpha)
+    expect(cutOutFluidEnvelope(0.35).alpha).toBeLessThanOrEqual(CUT_OUT_FLUID_ALPHA)
+    expect(cutOutFluidEnvelope(1).alpha).toBe(0)
+  })
+
+  it('i filamenti restano tesi, poi rientrano nel pezzo assottigliandosi', () => {
+    expect(cutOutFluidEnvelope(0.3).retract).toBe(0)
+    expect(cutOutFluidEnvelope(0.8).retract).toBeGreaterThan(0)
+    expect(cutOutFluidEnvelope(0.99).retract).toBeGreaterThan(0.9)
+    expect(cutOutFluidEnvelope(0.8).thickness).toBeLessThan(cutOutFluidEnvelope(0.2).thickness)
+  })
+
+  it('lo slime è opaco al culmine e nasce comunque invisibile', () => {
+    expect(cutOutFluidEnvelope(0).filamentAlpha).toBe(0)
+    expect(cutOutFluidEnvelope(0.35).filamentAlpha).toBeGreaterThan(0.9)
+    expect(cutOutFluidEnvelope(0.35).filamentAlpha).toBeLessThanOrEqual(CUT_OUT_FILAMENT_ALPHA)
+  })
+
+  it('lo slime porta la tinta dominante della zona a saturazione piena', () => {
+    // Un marrone spento (tinta ~30°) diventa un arancio pieno.
+    expect(cutOutSlimeColor([120, 90, 60], 0, 50)).toBe('hsl(30, 100%, 50%)')
+    expect(cutOutSlimeColor([0, 0, 255], -300, 78)).toBe('hsl(300, 100%, 78%)')
+  })
+
+  it('i capi dei filamenti stanno sul contorno del pezzo, tutto attorno', () => {
+    const data = syntheticRaster()
+    const segmentation = segmentCutOutElements(data, WIDTH, HEIGHT, 5)
+    const alpha = buildCutOutAlpha(data, WIDTH, HEIGHT, segmentation, segmentation.elements[0])
+    const points = cutOutContourPoints(alpha, WIDTH, HEIGHT, 16)
+    expect(points.length).toBeGreaterThanOrEqual(12)
+    for (const point of points) {
+      // Disco di raggio 14 in (80, 45): il contorno sta sul bordo del disco.
+      const distance = Math.hypot(point.x - 80, point.y - 45)
+      expect(distance).toBeGreaterThan(10)
+      expect(distance).toBeLessThan(18)
+    }
+    expect(points.some((point) => point.x < 75)).toBe(true)
+    expect(points.some((point) => point.x > 85)).toBe(true)
+  })
+
+  it('lenta come una colla, più lunga in ambient', () => {
+    expect(cutOutFluidDurationMs('dub', 500)).toBe(900)
+    expect(cutOutFluidDurationMs('ambient', 500)).toBeGreaterThan(cutOutFluidDurationMs('techno', 500))
+    expect(cutOutFluidDurationMs('techno', 100)).toBeGreaterThanOrEqual(600)
+  })
+
+  it('tinta del colore dell\'elemento', () => {
+    expect(cutOutHueDegrees([255, 0, 0])).toBe(0)
+    expect(cutOutHueDegrees([0, 255, 0])).toBe(120)
+    expect(cutOutHueDegrees([0, 0, 255])).toBe(240)
   })
 })
 
@@ -341,6 +446,15 @@ describe('createBrainCutOutScene', () => {
         data: new Uint8ClampedArray(width * height * 4),
       }),
       putImageData: vi.fn(),
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      quadraticCurveTo: vi.fn(),
+      stroke: vi.fn(),
+      strokeStyle: '#000',
+      lineWidth: 1,
+      lineCap: 'butt',
+      fillStyle: '#000',
       setTransform: vi.fn(),
       translate: vi.fn(),
       rotate: vi.fn(),

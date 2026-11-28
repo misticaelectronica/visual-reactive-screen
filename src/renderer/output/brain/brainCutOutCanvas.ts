@@ -29,6 +29,17 @@ import { brainPerformanceMetrics } from './brainPerformanceMetrics'
 // Check Camera: nessuna trasformazione dell'intero quadro; ogni elemento
 // occupa al massimo `MAX_ELEMENT_AREA` del fotogramma e se ne muove uno
 // alla volta. La pressione bio-percettiva modula solo l'ampiezza.
+//
+// Disp. Capo Supremo 2026-11-15: «i contorni devono essere più sfumati;
+// inoltre tra i movimenti ci deve essere un fluido di colori e meno scattoso,
+// ma il fluido di colori (psichedelico) dal contorno vecchio a quello nuovo
+// darà la fluidità necessaria». Il contorno è sfumato su qualche pixel
+// (`CUT_OUT_FEATHER_RADIUS`); la posa resta uno scatto sul colpo, e a ogni
+// scatto una colla colorata tiene uniti i due contorni: tinta dentro la
+// sagoma del pezzo sul contorno vecchio e filamenti colorati fra punti
+// corrispondenti del contorno vecchio e di quello nuovo, che affiorano piano,
+// si tendono e rientrano nel pezzo (vedi `cutOutFluidEnvelope`). Nasce solo
+// da un gesto (quindi dalla musica): in silenzio non ne parte nessuna.
 
 const NORMAL_WIDTH = 480
 const NORMAL_HEIGHT = 270
@@ -36,7 +47,9 @@ const LOW_POWER_WIDTH = 320
 const LOW_POWER_HEIGHT = 180
 const GRID_COLUMNS = 80
 const GRID_ROWS = 45
-const CLUSTER_COUNT = 6
+// Collaudo 2026-11-19 («troppo pochi oggetti»): con 6 gruppi le materie
+// vicine si fondevano in zone troppo grandi o attaccate al bordo.
+const CLUSTER_COUNT = 10
 // Peso della luminanza nel raggruppamento delle celle, rispetto alla tinta:
 // in RGB pieno le zone si dividono per ombreggiatura (un volto diventa
 // quattro frammenti che si muovono l'uno rispetto all'altro, alterando
@@ -44,25 +57,86 @@ const CLUSTER_COUNT = 6
 // materia resta una zona sola anche dove la luce cambia.
 const CLUSTER_LUMINANCE_WEIGHT = 0.25
 const KMEANS_ITERATIONS = 8
-const MIN_ELEMENT_AREA = 0.003
+const MIN_ELEMENT_AREA = 0.0015
 // Un elemento più grande di così sarebbe il soggetto come blocco unico.
 const MAX_ELEMENT_AREA = 0.14
 const MIN_ELEMENT_CONTRAST = 0.06
 const MAX_ELEMENT_SPAN_X = 0.4
 const MAX_ELEMENT_SPAN_Y = 0.7
 const MAX_RECTILINEAR_FILL = 0.85
+// Disp. Capo Supremo 2026-11-15: «eviterei di fare movimenti sui visi».
+// Le posizioni dei volti della passata sui volti (PIANO-063) non arrivano ai
+// renderer: qui si stima la pelle per cella (regola RGB classica) e si
+// scartano gli elementi che cadono per almeno `FACE_GUARD_SHARE` sulla
+// pelle o sul suo anello di una cella (occhi, bocca, capelli a contatto).
+const SKIN_CELL_SHARE = 0.5
+const FACE_GUARD_CELLS = 1
+// Collaudo 2026-11-19: con 0,25 la regola della pelle, che prende ogni tinta
+// calda, scartava quasi tutto (7 immagini su 24 senza elementi, mediana 2).
+const FACE_GUARD_SHARE = 0.5
 // Secondo collaudo (2026-11-10, «sempre fermo, deve avere più dettaglio»):
 // con 5 elementi e un gesto alla volta il quadro restava fermo a occhio.
-const NORMAL_MAX_ELEMENTS = 10
-const LOW_POWER_MAX_ELEMENTS = 6
-const NORMAL_MAX_CONCURRENT_GESTURES = 3
-const LOW_POWER_MAX_CONCURRENT_GESTURES = 2
+// Collaudo 2026-11-19 («non anima, troppo pochi oggetti»): più elementi e
+// più gesti sullo stesso colpo.
+const NORMAL_MAX_ELEMENTS = 16
+const LOW_POWER_MAX_ELEMENTS = 8
+const NORMAL_MAX_CONCURRENT_GESTURES = 5
+const LOW_POWER_MAX_CONCURRENT_GESTURES = 3
 // Il regime modula l'ampiezza ma non la porta sotto questa quota: con 0,16
 // (respiro profondo) i gesti scendevano sotto i 2 px, invisibili.
 export const CUT_OUT_REGIME_AMPLITUDE_FLOOR = 0.6
 const HINGE_MIN_ELONGATION = 1.7
 const HINGE_MAX_ATTACHMENT = 0.6
+// Sfumatura del contorno: due passate di media a scatola (quasi gaussiana),
+// in pixel della risoluzione di lavoro (480 di larghezza → ~4× a schermo).
+export const CUT_OUT_FEATHER_RADIUS = 3
+const FEATHER_PASSES = 2
+// La lastra copre anche l'alone sfumato, più un margine.
 const HOLE_DILATION_PX = 2
+// Fluido di colore fra contorno vecchio e nuovo (disp. 2026-11-15).
+// Terzo giro («il fluido colori non deve espandere i suoi colori oltre il
+// pezzo che muove, deve essere un fluido colloso con tanti filamenti
+// colorati che collegano i due contorni»): nessuna maschera allargata. La
+// tinta resta dentro la sagoma esatta del pezzo, sul contorno vecchio; fra
+// punti corrispondenti dei due contorni si tendono filamenti colorati che
+// poi rientrano nel pezzo.
+// Disp. 2026-11-15 («effetto flash sul beat che non dovrebbe esserci, il
+// fluido colore deve essere colla»): la colata non parte più piena sul
+// colpo; sale e scende piano, più tenue e più lenta, come una colla.
+export const CUT_OUT_FLUID_ALPHA = 0.3
+const FLUID_RISE = 0.35
+// Quarto giro («i fili devono essere più densi così sembrano
+// sfilacciati»): molti più fili, sottili, con i capi sfrangiati attorno al
+// contorno; disegnati a fasci per tinta (un tratto per fascio) per
+// contenere il costo.
+const NORMAL_FILAMENTS = 72
+const LOW_POWER_FILAMENTS = 32
+const FILAMENT_BUNDLES = 8
+// Spessore base dei filamenti, in pixel della risoluzione di lavoro.
+// Disp. 2026-11-19 («i filamenti più opachi e devono essere uno slime e
+// devono portare il colore dominante della zona in un colore
+// psichedelico»): fili spessi e pieni, con un riflesso lucido al centro e
+// una goccia sul capo che si stacca dal contorno vecchio.
+const FILAMENT_WIDTH = 2
+// Opacità massima dei filamenti (prima 0,72, legata alla tinta).
+export const CUT_OUT_FILAMENT_ALPHA = 0.95
+// Scarto di tinta fra i fasci attorno al colore dominante, in gradi: la
+// tinta resta quella della zona, il fascio la fa solo cangiare.
+const SLIME_HUE_SPREAD = 36
+// Sfrangiatura dei capi attorno al punto del contorno, in pixel.
+const FILAMENT_FRAY_PX = 1.6
+// Da questo punto della colata il capo sul contorno vecchio viene
+// richiamato verso il pezzo, come una colla che si ritira.
+const FILAMENT_RETRACT_FROM = 0.55
+// Budget: il fluido si ridisegna a 30 fps (20 in low power) solo mentre
+// scorre; ferma la colata si torna all'immobilità senza ridisegni.
+const NORMAL_FLUID_FRAME_MS = 1_000 / 30
+const LOW_POWER_FLUID_FRAME_MS = 1_000 / 20
+const NORMAL_MAX_FLUIDS = 6
+const LOW_POWER_MAX_FLUIDS = 4
+const PROFILE_FLUID_BEATS: Record<MotionProfile, number> = { ambient: 2.4, dub: 1.8, techno: 1.4 }
+const FLUID_MIN_MS = 600
+const FLUID_MAX_MS = 2_200
 // Limited animation: la posa avanza a passi, non a ogni frame. Quarto
 // collaudo («sembra ANIMATRONIX»): a 12 passi con uscita morbida il moto si
 // leggeva come parallasse. A 8 passi, senza ammorbidimento, è una sagoma
@@ -75,8 +149,9 @@ const SILENCE_ENERGY = 0.008
 // Primo collaudo (2026-11-10, «non succede niente»): con 1,1% e 3,2° il
 // gesto, moltiplicato per il regime (0,38 in decompressione), restava sotto
 // i 10 px a schermo. Movimento minimo, ma percepibile.
-const SLIDE_TRANSLATION_LIMIT = 0.024
-const HINGE_ROTATION_LIMIT = (6 * Math.PI) / 180
+// Collaudo 2026-11-19 («non anima»): da 2,4% / 6° a 3,5% / 9°.
+const SLIDE_TRANSLATION_LIMIT = 0.035
+const HINGE_ROTATION_LIMIT = (9 * Math.PI) / 180
 const DETAIL_AMPLITUDE = 0.65
 
 // Quarto collaudo (2026-11-10): il transiente massimo misurato in una
@@ -218,6 +293,50 @@ function computeCellColors(
     colors[cell * 3 + 2] = sums[cell * 3 + 2] / count
   }
   return colors
+}
+
+/** Pelle in luce naturale (regola RGB di Kovač, Peer e Solina). */
+export function isCutOutSkinPixel(r: number, g: number, b: number): boolean {
+  return (
+    r > 95 && g > 40 && b > 20 &&
+    Math.max(r, g, b) - Math.min(r, g, b) > 15 &&
+    Math.abs(r - g) > 15 && r > g && r > b
+  )
+}
+
+/** Celle di pelle più il loro anello: nessun elemento mobile qui sopra. */
+export function computeCutOutFaceGuard(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  columns: number,
+  rows: number,
+): Uint8Array {
+  const skin = new Uint32Array(columns * rows)
+  const counts = new Uint32Array(columns * rows)
+  for (let y = 0; y < height; y += 1) {
+    const cy = Math.min(rows - 1, Math.floor((y * rows) / height))
+    for (let x = 0; x < width; x += 1) {
+      const cell = cy * columns + Math.min(columns - 1, Math.floor((x * columns) / width))
+      const pixel = (y * width + x) * 4
+      counts[cell] += 1
+      if (isCutOutSkinPixel(data[pixel], data[pixel + 1], data[pixel + 2])) skin[cell] += 1
+    }
+  }
+  const guard = new Uint8Array(columns * rows)
+  for (let cell = 0; cell < guard.length; cell += 1) {
+    if (counts[cell] === 0 || skin[cell] / counts[cell] < SKIN_CELL_SHARE) continue
+    const x = cell % columns
+    const y = (cell - x) / columns
+    for (let oy = -FACE_GUARD_CELLS; oy <= FACE_GUARD_CELLS; oy += 1) {
+      for (let ox = -FACE_GUARD_CELLS; ox <= FACE_GUARD_CELLS; ox += 1) {
+        const nx = x + ox
+        const ny = y + oy
+        if (nx >= 0 && ny >= 0 && nx < columns && ny < rows) guard[ny * columns + nx] = 1
+      }
+    }
+  }
+  return guard
 }
 
 function colorDistanceSquared(
@@ -512,6 +631,7 @@ export function segmentCutOutElements(
 ): CutOutSegmentation {
   const cellCount = columns * rows
   const cellColors = computeCellColors(data, width, height, columns, rows)
+  const faceGuard = computeCutOutFaceGuard(data, width, height, columns, rows)
   const labels = clusterCells(cellColors, cellCount)
   const { components, sizes } = labelComponents(labels, columns, rows)
   const members: number[][] = sizes.map(() => [])
@@ -551,6 +671,10 @@ export function segmentCutOutElements(
     const cells = fillEnclosedHoles(members[component], columns, rows)
     const area = cells.length / cellCount
     if (area > MAX_ELEMENT_AREA) continue
+    // Niente movimenti sui visi (disp. 2026-11-15).
+    let guarded = 0
+    for (const cell of cells) guarded += faceGuard[cell]
+    if (guarded / cells.length >= FACE_GUARD_SHARE) continue
     const inside = new Set(cells)
     let r = 0
     let g = 0
@@ -692,26 +816,70 @@ export function buildCutOutAlpha(
       hard[index] = toElement <= toOutside ? 255 : 0
     }
   }
-  // Una passata 3×3: bordo morbido di un pixel, nessun alone.
-  const soft = new Uint8ClampedArray(width * height)
-  for (let y = 0; y < height; y += 1) {
+  // Contorno sfumato (disp. 2026-11-15): non più un pixel di bordo.
+  return featherCutOutAlpha(hard, width, height, CUT_OUT_FEATHER_RADIUS, FEATHER_PASSES)
+}
+
+/** Media a scatola separabile, ripetuta `passes` volte (≈ gaussiana). */
+export function featherCutOutAlpha(
+  alpha: Uint8ClampedArray,
+  width: number,
+  height: number,
+  radius: number,
+  passes = 1,
+): Uint8ClampedArray {
+  let current: ArrayLike<number> = alpha
+  const horizontal = new Float32Array(width * height)
+  let result = new Uint8ClampedArray(width * height)
+  for (let pass = 0; pass < passes; pass += 1) {
+    for (let y = 0; y < height; y += 1) {
+      const row = y * width
+      let sum = 0
+      let count = 0
+      for (let x = 0; x <= Math.min(width - 1, radius); x += 1) {
+        sum += current[row + x]
+        count += 1
+      }
+      for (let x = 0; x < width; x += 1) {
+        horizontal[row + x] = sum / count
+        const enter = x + radius + 1
+        const leave = x - radius
+        if (enter < width) {
+          sum += current[row + enter]
+          count += 1
+        }
+        if (leave >= 0) {
+          sum -= current[row + leave]
+          count -= 1
+        }
+      }
+    }
+    const next = new Uint8ClampedArray(width * height)
     for (let x = 0; x < width; x += 1) {
       let sum = 0
       let count = 0
-      for (let oy = -1; oy <= 1; oy += 1) {
-        const ny = y + oy
-        if (ny < 0 || ny >= height) continue
-        for (let ox = -1; ox <= 1; ox += 1) {
-          const nx = x + ox
-          if (nx < 0 || nx >= width) continue
-          sum += hard[ny * width + nx]
+      for (let y = 0; y <= Math.min(height - 1, radius); y += 1) {
+        sum += horizontal[y * width + x]
+        count += 1
+      }
+      for (let y = 0; y < height; y += 1) {
+        next[y * width + x] = Math.round(sum / count)
+        const enter = y + radius + 1
+        const leave = y - radius
+        if (enter < height) {
+          sum += horizontal[enter * width + x]
           count += 1
         }
+        if (leave >= 0) {
+          sum -= horizontal[leave * width + x]
+          count -= 1
+        }
       }
-      soft[y * width + x] = sum / count
     }
+    result = next
+    current = next
   }
-  return soft
+  return result
 }
 
 export function dilateCutOutAlpha(
@@ -1043,6 +1211,106 @@ export function sampleCutOutPose(
   }
 }
 
+export type CutOutFluidEnvelope = { alpha: number; filamentAlpha: number; retract: number; thickness: number }
+
+/**
+ * Stato di una colata al punto `progress` (0..1). Nasce invisibile
+ * (nessun lampo sul colpo), affiora piano e si spegne; nella seconda metà
+ * il capo dei filamenti sul contorno vecchio rientra verso il pezzo e i
+ * filamenti si assottigliano.
+ */
+export function cutOutFluidEnvelope(progress: number): CutOutFluidEnvelope {
+  if (!(progress < 1)) return { alpha: 0, filamentAlpha: 0, retract: 1, thickness: 0 }
+  const p = clamp(progress)
+  const smooth = (x: number) => {
+    const k = clamp(x)
+    return k * k * (3 - 2 * k)
+  }
+  const fade = p < FLUID_RISE ? smooth(p / FLUID_RISE) : 1 - smooth((p - FLUID_RISE) / (1 - FLUID_RISE))
+  return {
+    alpha: CUT_OUT_FLUID_ALPHA * fade,
+    filamentAlpha: CUT_OUT_FILAMENT_ALPHA * fade,
+    retract: smooth((p - FILAMENT_RETRACT_FROM) / (1 - FILAMENT_RETRACT_FROM)),
+    thickness: 1 - 0.6 * p,
+  }
+}
+
+/**
+ * Punti del contorno di un ritaglio, uno per settore angolare attorno al
+ * baricentro (il più lontano): un capo per filamento, distribuiti su tutto
+ * il giro del pezzo.
+ */
+export function cutOutContourPoints(
+  alpha: Uint8ClampedArray,
+  width: number,
+  height: number,
+  count: number,
+): { x: number; y: number }[] {
+  let sumX = 0
+  let sumY = 0
+  let total = 0
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      if (alpha[y * width + x] < 128) continue
+      sumX += x
+      sumY += y
+      total += 1
+    }
+  }
+  if (total === 0 || count <= 0) return []
+  const cx = sumX / total
+  const cy = sumY / total
+  const best: ({ x: number; y: number; d: number } | null)[] = new Array(count).fill(null)
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const index = y * width + x
+      if (alpha[index] < 128) continue
+      const edge =
+        x === 0 || y === 0 || x === width - 1 || y === height - 1 ||
+        alpha[index - 1] < 128 || alpha[index + 1] < 128 ||
+        alpha[index - width] < 128 || alpha[index + width] < 128
+      if (!edge) continue
+      const angle = Math.atan2(y - cy, x - cx)
+      const bin = Math.min(count - 1, Math.floor(((angle + Math.PI) / (2 * Math.PI)) * count))
+      const d = (x - cx) ** 2 + (y - cy) ** 2
+      const current = best[bin]
+      if (!current || d > current.d) best[bin] = { x: x + 0.5, y: y + 0.5, d }
+    }
+  }
+  return best.filter((point): point is { x: number; y: number; d: number } => point !== null)
+    .map(({ x, y }) => ({ x, y }))
+}
+
+export function cutOutFluidDurationMs(profile: MotionProfile, beatDurationMs: number): number {
+  return clamp(PROFILE_FLUID_BEATS[profile] * beatDurationMs, FLUID_MIN_MS, FLUID_MAX_MS)
+}
+
+export function cutOutHueDegrees([r, g, b]: readonly [number, number, number]): number {
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const delta = max - min
+  if (delta === 0) return 0
+  let hue: number
+  if (max === r) hue = ((g - b) / delta) % 6
+  else if (max === g) hue = (b - r) / delta + 2
+  else hue = (r - g) / delta + 4
+  return (hue * 60 + 360) % 360
+}
+
+/**
+ * Colore psichedelico dello slime: la tinta dominante della zona portata a
+ * saturazione piena; `shift` (gradi) la fa cangiare per fascio, `light` dà
+ * corpo (≈ 50) o riflesso (≈ 78).
+ */
+export function cutOutSlimeColor(
+  color: readonly [number, number, number],
+  shift: number,
+  light: number,
+): string {
+  const hue = (((cutOutHueDegrees(color) + shift) % 360) + 360) % 360
+  return `hsl(${hue.toFixed(0)}, 100%, ${light.toFixed(0)}%)`
+}
+
 export function isCutOutAudible(bands: BandEnergies, rhythm?: BrainRhythmState): boolean {
   return rhythm?.active !== false && bands.low + bands.lowMid + bands.mid + bands.high > SILENCE_ENERGY
 }
@@ -1056,6 +1324,10 @@ type PreparedCutOutElement = {
   spriteY: number
   pivotX: number
   pivotY: number
+  /** Sagoma del pezzo in bianco: la tinta della colata non ne esce. */
+  fluidMask: HTMLCanvasElement
+  /** Capi dei filamenti sul contorno, in coordinate del fotogramma. */
+  contour: { x: number; y: number }[]
 }
 
 type PreparedCutOut = {
@@ -1099,6 +1371,7 @@ function buildSprite(
   width: number,
   height: number,
   alpha: Uint8ClampedArray,
+  white = false,
 ): { sprite: HTMLCanvasElement; x: number; y: number } | null {
   let minX = width
   let minY = height
@@ -1124,9 +1397,9 @@ function buildSprite(
     for (let x = 0; x < spriteWidth; x += 1) {
       const source = (y + minY) * width + (x + minX)
       const target = (y * spriteWidth + x) * 4
-      image.data[target] = data[source * 4]
-      image.data[target + 1] = data[source * 4 + 1]
-      image.data[target + 2] = data[source * 4 + 2]
+      image.data[target] = white ? 255 : data[source * 4]
+      image.data[target + 1] = white ? 255 : data[source * 4 + 1]
+      image.data[target + 2] = white ? 255 : data[source * 4 + 2]
       image.data[target + 3] = alpha[source]
     }
   }
@@ -1166,6 +1439,8 @@ async function prepareCutOutSource(
         const alpha = buildCutOutAlpha(data, width, height, segmentation, shape)
         const sprite = buildSprite(data, width, height, alpha)
         if (!sprite) continue
+        const fluid = buildSprite(data, width, height, alpha, true)
+        if (!fluid) continue
         const dilated = dilateCutOutAlpha(alpha, width, height, HOLE_DILATION_PX)
         for (let index = 0; index < holeAlpha.length; index += 1) {
           if (dilated[index] > holeAlpha[index]) holeAlpha[index] = dilated[index]
@@ -1178,6 +1453,8 @@ async function prepareCutOutSource(
           spriteY: sprite.y,
           pivotX: shape.pivot.x * cellWidth,
           pivotY: shape.pivot.y * cellHeight,
+          fluidMask: fluid.sprite,
+          contour: cutOutContourPoints(alpha, width, height, NORMAL_FILAMENTS),
         })
       }
       const plateData = buildCutOutPlate(
@@ -1232,6 +1509,19 @@ export function createBrainCutOutScene(
   let animator: CutOutAnimatorState | null = null
   let lastUpdateAt = Number.NaN
   let lastSignature = ''
+  // Colate di colore in corso (una per gesto), e la tela per tingerle.
+  type CutOutFluid = {
+    element: number
+    from: CutOutPose
+    to: CutOutPose
+    elapsedMs: number
+    durationMs: number
+    hue: number
+  }
+  let fluids: CutOutFluid[] = []
+  let filamentCount = NORMAL_FILAMENTS
+  const tint = createCanvas(1, 1)
+  const tintContext = tint.getContext('2d')
   // Diagnostica del collaudo 2026-11-10 («eventi: 0»): cosa arriva davvero.
   const inputs = {
     updates: 0,
@@ -1272,6 +1562,8 @@ export function createBrainCutOutScene(
         }
         prepared = result
         animator = createCutOutAnimatorState(seed, result.elements.length)
+        tint.width = Math.max(1, ...result.elements.map((element) => element.fluidMask.width))
+        tint.height = Math.max(1, ...result.elements.map((element) => element.fluidMask.height))
         outputCanvas.dataset.cutOut = 'ready'
         outputCanvas.dataset.cutOutElements = result.elements
           .map((element) => `${element.shape.band}:${element.shape.joint}`)
@@ -1291,6 +1583,109 @@ export function createBrainCutOutScene(
       })
   }
 
+  const placeElement = (element: PreparedCutOutElement, pose: CutOutPose, width: number): void => {
+    context?.setTransform(1, 0, 0, 1, 0, 0)
+    context?.translate(element.pivotX + pose.dx * width, element.pivotY + pose.dy * width)
+    if (pose.rotation !== 0) context?.rotate(pose.rotation)
+    if (pose.scale !== 1) context?.scale(pose.scale, pose.scale)
+    context?.translate(-element.pivotX, -element.pivotY)
+  }
+
+  const posePoint = (
+    element: PreparedCutOutElement,
+    pose: CutOutPose,
+    x: number,
+    y: number,
+    width: number,
+  ): [number, number] => {
+    const cos = Math.cos(pose.rotation) * pose.scale
+    const sin = Math.sin(pose.rotation) * pose.scale
+    const lx = x - element.pivotX
+    const ly = y - element.pivotY
+    return [
+      element.pivotX + pose.dx * width + lx * cos - ly * sin,
+      element.pivotY + pose.dy * width + lx * sin + ly * cos,
+    ]
+  }
+
+  // La colata sta sotto i ritagli: la tinta riempie solo la sagoma del pezzo
+  // sul contorno vecchio; i filamenti la collegano al pezzo spostato, che ne
+  // copre i capi come se ne uscissero.
+  const drawFluids = (width: number): void => {
+    if (!prepared || !context || !tintContext || fluids.length === 0) return
+    context.lineCap = 'round'
+    for (const fluid of fluids) {
+      const element = prepared.elements[fluid.element]
+      if (!element) continue
+      const progress = fluid.elapsedMs / fluid.durationMs
+      const envelope = cutOutFluidEnvelope(progress)
+      if (envelope.alpha <= 0.005) continue
+      const maskWidth = element.fluidMask.width
+      const maskHeight = element.fluidMask.height
+      const dominant = element.shape.color
+      // Tinta dentro la sagoma, sul contorno vecchio: si ritira con la colla.
+      tintContext.globalCompositeOperation = 'copy'
+      tintContext.fillStyle = cutOutSlimeColor(dominant, 0, 52)
+      tintContext.fillRect(0, 0, maskWidth, maskHeight)
+      tintContext.globalCompositeOperation = 'destination-in'
+      tintContext.drawImage(element.fluidMask, 0, 0)
+      placeElement(element, fluid.from, width)
+      context.globalAlpha = envelope.alpha * 0.6 * (1 - envelope.retract)
+      context.drawImage(tint, 0, 0, maskWidth, maskHeight, element.spriteX, element.spriteY, maskWidth, maskHeight)
+      context.setTransform(1, 0, 0, 1, 0, 0)
+      // Filamenti: dal punto del contorno vecchio allo stesso punto del pezzo
+      // spostato, con un incurvamento proprio per ciascuno (colla tirata) e
+      // capi sfrangiati. Un tratto per fascio di tinta.
+      const points = element.contour
+      const step = Math.max(1, Math.round(points.length / filamentCount))
+      const seed = Math.round(fluid.hue * 1_000) + fluid.element * 7_919
+      for (let bundle = 0; bundle < FILAMENT_BUNDLES; bundle += 1) {
+        const path = new Path2D()
+        const drops: number[] = []
+        let drawn = false
+        for (let i = bundle * step; i < points.length; i += step * FILAMENT_BUNDLES) {
+          const fray = (salt: number) => (cutOutHashUnit(seed, i, salt) - 0.5) * 2 * FILAMENT_FRAY_PX
+          const [ax, ay] = posePoint(element, fluid.from, points[i].x + fray(21), points[i].y + fray(22), width)
+          const [bx, by] = posePoint(element, fluid.to, points[i].x + fray(23), points[i].y + fray(24), width)
+          const sx = ax + (bx - ax) * envelope.retract
+          const sy = ay + (by - ay) * envelope.retract
+          const dx = bx - sx
+          const dy = by - sy
+          if (Math.hypot(dx, dy) < 0.4) continue
+          const sag = (cutOutHashUnit(seed, i, 11) - 0.5) * 0.9
+          path.moveTo(sx, sy)
+          path.quadraticCurveTo((sx + bx) / 2 - dy * sag, (sy + by) / 2 + dx * sag, bx, by)
+          drops.push(sx, sy)
+          drawn = true
+        }
+        if (!drawn) continue
+        const shift = ((bundle / (FILAMENT_BUNDLES - 1)) - 0.5) * 2 * SLIME_HUE_SPREAD + 20 * progress
+        const lineWidth = FILAMENT_WIDTH * envelope.thickness * (0.7 + 0.6 * cutOutHashUnit(seed, bundle, 13))
+        const body = cutOutSlimeColor(dominant, shift, 50)
+        // Corpo pieno dello slime.
+        context.globalAlpha = envelope.filamentAlpha
+        context.strokeStyle = body
+        context.lineWidth = lineWidth
+        context.stroke(path)
+        // Goccia sul capo vecchio: la colla che si stacca dal contorno.
+        context.fillStyle = body
+        context.beginPath()
+        for (let d = 0; d < drops.length; d += 2) {
+          context.moveTo(drops[d] + lineWidth * 0.9, drops[d + 1])
+          context.arc(drops[d], drops[d + 1], lineWidth * 0.9, 0, Math.PI * 2)
+        }
+        context.fill()
+        // Riflesso lucido al centro del filo.
+        context.globalAlpha = envelope.filamentAlpha * 0.7
+        context.strokeStyle = cutOutSlimeColor(dominant, shift, 78)
+        context.lineWidth = lineWidth * 0.35
+        context.stroke(path)
+      }
+    }
+    context.globalAlpha = 1
+    context.setTransform(1, 0, 0, 1, 0, 0)
+  }
+
   const draw = (stepMs: number): void => {
     if (!prepared || !animator || !context) return
     const { width } = prepared
@@ -1298,13 +1693,9 @@ export function createBrainCutOutScene(
     context.globalAlpha = 1
     context.globalCompositeOperation = 'source-over'
     context.drawImage(prepared.plate, 0, 0)
+    drawFluids(width)
     prepared.elements.forEach((element, index) => {
-      const pose = sampleCutOutPose(animator as CutOutAnimatorState, index, stepMs)
-      context?.setTransform(1, 0, 0, 1, 0, 0)
-      context?.translate(element.pivotX + pose.dx * width, element.pivotY + pose.dy * width)
-      if (pose.rotation !== 0) context?.rotate(pose.rotation)
-      if (pose.scale !== 1) context?.scale(pose.scale, pose.scale)
-      context?.translate(-element.pivotX, -element.pivotY)
+      placeElement(element, sampleCutOutPose(animator as CutOutAnimatorState, index, stepMs), width)
       context?.drawImage(element.sprite, element.spriteX, element.spriteY)
     })
     context.setTransform(1, 0, 0, 1, 0, 0)
@@ -1359,6 +1750,7 @@ export function createBrainCutOutScene(
       if (isCutOutAudible(bands, rhythm)) inputs.audible += 1
       // Eventi raccolti a ogni chiamata, prima di qualunque pacing.
       const events = detectCutOutEvents(animator, rhythm)
+      const gesturesBefore = animator.gestureCount
       advanceCutOutAnimator(animator, prepared.elements.map((element) => element.shape), events, elapsed, {
         audible: isCutOutAudible(bands, rhythm),
         // Non legato a `resourcePressure`: durante la generazione resta vero
@@ -1374,11 +1766,39 @@ export function createBrainCutOutScene(
           ? LOW_POWER_MAX_CONCURRENT_GESTURES
           : NORMAL_MAX_CONCURRENT_GESTURES,
       })
+      // Ogni nuovo gesto apre una colata dal contorno vecchio al nuovo. Le
+      // colate già partite finiscono di dissolversi anche se la musica tace.
+      fluids = fluids.filter((fluid) => {
+        fluid.elapsedMs += elapsed
+        return fluid.elapsedMs < fluid.durationMs
+      })
+      const added = animator.gestureCount - gesturesBefore
+      if (added > 0) {
+        for (const gesture of animator.gestures.slice(-added)) {
+          const shape = prepared.elements[gesture.element]?.shape
+          if (!shape) continue
+          fluids.push({
+            element: gesture.element,
+            from: { ...gesture.from },
+            to: { ...gesture.to },
+            elapsedMs: 0,
+            durationMs: cutOutFluidDurationMs(settings.motionProfile, rhythm?.beatDurationMs ?? 500),
+            hue: cutOutHueDegrees(shape.color),
+          })
+        }
+        const maxFluids = settings.lowPowerMode ? LOW_POWER_MAX_FLUIDS : NORMAL_MAX_FLUIDS
+        if (fluids.length > maxFluids) fluids = fluids.slice(-maxFluids)
+      }
+      filamentCount = settings.lowPowerMode ? LOW_POWER_FILAMENTS : NORMAL_FILAMENTS
       const stepMs = settings.lowPowerMode ? LOW_POWER_STEP_MS : NORMAL_STEP_MS
+      const fluidFrameMs = settings.lowPowerMode ? LOW_POWER_FLUID_FRAME_MS : NORMAL_FLUID_FRAME_MS
       const gestures = animator.gestures
-      const signature = gestures.length > 0
+      const signature = (gestures.length > 0
         ? gestures.map((gesture) => `${gesture.element}:${Math.floor(gesture.elapsedMs / stepMs)}`).join('|')
-        : `rest:${animator.gestureCount}`
+        : `rest:${animator.gestureCount}`) +
+        (fluids.length > 0
+          ? `~${fluids.map((fluid) => Math.floor(fluid.elapsedMs / fluidFrameMs)).join(',')}`
+          : '')
       // Immobilità come componente attiva: se la posa non è cambiata non si
       // ridisegna nulla e il frame precedente resta sullo schermo.
       if (signature === lastSignature) return
@@ -1412,6 +1832,9 @@ export function createBrainCutOutScene(
       destroyed = true
       prepared = null
       animator = null
+      fluids = []
+      tint.width = 1
+      tint.height = 1
       outputCanvas.width = 1
       outputCanvas.height = 1
       outputCanvas.remove()

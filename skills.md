@@ -342,6 +342,24 @@ Budget PsyHypMorphing da rispettare:
 - point count contenuto
 - trail e blur limitati
 
+Continuità PsyHypMorphing (disp. Capo Supremo 2026-11-28: niente scatti,
+niente intrecci, forme che si trasformano sempre):
+
+- ciò che si muove nel tempo usa `flowSeed`, stabile fra un ciclo e l'altro;
+  `cycleSeed` serve solo a generare la forma nuova. Non ri-randomizzare
+  direzione e fasi a ogni ciclo;
+- il ciclo nuovo parte da `transitionCache.nextPoints` del precedente, mai da
+  una forma ricalcolata;
+- nessuna soglia a gradino sul progresso: impostazioni di fase con
+  `fusionWeight`, misura e dettagli di A e B mescolati, riempimento e
+  contorno pesati (`fillWeight`/`strokeWeight`), visibilità dei tratti a
+  livelli (`psyStrokeSegmentVisibility`);
+- i salti fra tratti separati (`PSY_JUMP_DISTANCE`) non si campionano e non
+  si disegnano: erano le linee che attraversavano la figura;
+- per misurare gli scatti a schermo usare differenze di colore
+  premoltiplicato per l'alfa: senza, le zone quasi trasparenti danno falsi
+  picchi enormi.
+
 ## Skill: Renderer Brain (Selezione, Bilanciamento, Passthrough)
 
 Quando usare:
@@ -482,7 +500,8 @@ Regole/insidie note (già risolte, non ripartire da zero):
   **2026-09-10 (disp. Vice Consigliere):** il sostituto non è più fissato su
   FilterPsiche/Print2D — è scelto **a caso** fra
   `BrainRendererSelector.eligibleRenderers()` (= `storyCycleIds()`: whitelist
-  di regime + esclusione Print2D + filtro pressione), meno il renderer appena
+  di regime + filtro pressione; dal 2026-11-28 Print2D non è più escluso
+  dalla rotazione ordinaria), meno il renderer appena
   fallito e quelli in cooldown `retryRendererAfter`. Il callback
   `getEligibleRenderers` è l'8° arg di `createBrainRendererHost`; se assente o
   pool vuoto → comportamento storico (`print2d` in Riattivazione fuori regime
@@ -572,6 +591,38 @@ solido su interi piccoli e sequenziali, un avalanche a interi (variante
 Thomas Wang/splitmix, vedi `computeSpiralDirection` in
 `brainFractalSpiralCanvas.ts`) è più affidabile di combinare
 `hashUnit(x, costante, costante)`.
+
+## Nota: barra della storia (2026-11-28)
+
+`showStoryPanel` (default spento) mostra la barra della storia a sinistra.
+Da spenta il box dei log (`processMonitor`) è spostato in `processDock`, in
+basso a sinistra; `applyStoryPanelSetting` sposta il nodo fra i due
+contenitori. `setSidebarsHiddenForNode` nasconde anche il dock.
+
+## Skill: VARCO DOMINA (PIANO-067)
+
+Quando usare: il doppio `D` non apre nulla, il viaggio si blocca, le foto
+non riaffiorano o il ritorno non riparte.
+
+- Ciclo: `brainVarcoDominaCycle.ts` (`DOMINA_CYCLE`) è l'unica sorgente di
+  verità; il controller (`updateDomina`, `onDominaPhase`) reagisce solo ai
+  cambi di fase. Non aggiungere timer o flag del ciclo altrove.
+- Input: `keydown` in Control (esclusi i campi di testo) e Output →
+  `fx:domina-key` → doppio riconosciuto nel main (`ipc.ts`, 450 ms) →
+  `fx:domina-toggle` → `toggleDomina()`. Niente `globalShortcut`: un `D`
+  senza modificatori ruberebbe il tasto a tutto il sistema.
+- «VARCO DOMINA non aperto» nel log: cartella `config/domina-images/`
+  assente, vuota o illeggibile, WebGL assente, oppure ANIMATRONIX in corso.
+- Viaggio: modalità `varco` dello stage della costellazione; post-processo e
+  tunnel in `brainVarcoDominaPassage.ts`. Se lo stage nasce da zero parte dal
+  bordo della rete per attraversarla (al centro usciva subito: rete nera).
+- Foto: `brainVarcoDomina.ts`, ridotte a 1600 px, host e selettore
+  ordinari; il riaffioramento è un filtro sul livello, dalla dimensione.
+- Worker: generazione bloccata da `dominaHoldsGeneration()` e inferenza in
+  hold dall'ingresso all'inizio del ritorno.
+- Connessione (2026-11-28): 20–45 s per ingresso, riaffioramento al 75%,
+  allo zero `domina → return` dal ciclo stesso. Scritte e data in
+  `createDominaHud` (livello z 8, mai filtrato).
 
 ## Skill: Volti Deformati Nei Raster Brain
 
@@ -754,6 +805,8 @@ File chiave:
 - `src/renderer/output/brain/brainController.ts` — `applyFrame` crea una
   **nuova istanza del renderer ad ogni fotogramma**.
 - `agents.md` §"Autonomia Dei Renderer" e il gate filosofia a 5 punti.
+- Esempi recenti a canvas 2D con analisi in casa: `brainCutOutCanvas.ts`
+  (PIANO-062) e `brainFluidBindCanvas.ts` (PIANO-066, solo manuale).
 - Esempio completo e recente: `brainPsicoFantasmaCanvas.ts` + `psicofantasma/`
   (PIANO-043) — analisi locale, prep pesante / runtime economico, matcher
   in-modulo, memoria fuori istanza, reattivita' solo ottica.
@@ -869,3 +922,19 @@ Insidie note (non ripartire da zero — vedi anche skill "Renderer Brain"):
   elementi riscritta in BMP/PNG per guardarla. I conteggi da soli sembravano
   buoni; le anteprime hanno mostrato fasce di paesaggio, porte e volti
   spezzati scelti come elementi.
+- l'analisi giusta non basta: va guardato anche il **disegno reale del
+  controller**. Procedura usata per FLUID BIND (PIANO-066): un entry che
+  mette `createBrain…Scene` e `DEFAULT_SETTINGS` su `window`, bundle con
+  l'esbuild di `node_modules/.pnpm` (`--platform=browser --format=iife
+  --alias:@shared=./src/shared`), pagina HTML minima, `main.js` Electron con
+  `BrowserWindow({ show: false, webPreferences: { offscreen: true } })` che
+  passa il raster come data URL, guida `update()` con bande/ritmo simulati
+  (120 BPM, poi silenzio) e salva `element.toDataURL()` a tempi fissi.
+  Avvio: `env -u ELECTRON_RUN_AS_NODE node_modules/.bin/electron main.js`
+  (il terminale di VS Code imposta `ELECTRON_RUN_AS_NODE` e `app` risulta
+  `undefined`); lo script iniettato con `executeJavaScript` deve finire con
+  un valore clonabile (`;0`), altrimenti l'IPC fallisce senza errori chiari.
+  Confrontare i data URL di fotogrammi successivi in silenzio verifica il
+  Check Silenzio. Su FLUID BIND le rese hanno mostrato difetti invisibili
+  nei numeri e nei test: un ponte sopra una testa, capi a cono da un
+  poligono d'ombra, un blob all'arrivo dell'impulso.

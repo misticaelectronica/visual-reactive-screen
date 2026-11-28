@@ -108,6 +108,44 @@ Questo file traccia le macro-funzionalità ed i moduli principali del progetto *
 
 ## 🟡 Macrotask In Corso (Attivi)
 
+### `MACRO-054`: DUST VEIL
+- **Descrizione**: nuovo algoritmo del Morphing — materia granulare-luminosa
+  in masse oblique sul nero, quattro stati continui, quattro varianti.
+- **Stato**: 🟡 IN PROGRESS — V1 consegnata (2026-11-28), collaudo aperto.
+- **Brief**: `team/briefs/brief-dust-veil-2026-11-28.md`,
+  `team/briefs/nota-vicario-dust-veil-2026-11-28.md`
+- **Piano di Lavoro**: `working/plans/piano-069-dust-veil.md`
+
+### `MACRO-053`: Nuove grammatiche di morphing
+- **Descrizione**: sei grammatiche Visual come algoritmi del Morphing; V1
+  Black Panel Reveal e Fluid Lattice Morph, V2 Signal Slice e Lumen Memory
+  Bleed, V3 Thermal Edge Bloom, Occlusion Void e micro-sequenze.
+- **Stato**: 🟡 IN PROGRESS — V1 consegnata (2026-11-28), collaudo aperto.
+- **Brief**: `team/briefs/brief-nuove-grammatiche-morphing-2026-11-28.md`,
+  `team/briefs/nota-vicario-nuove-grammatiche-morphing-2026-11-28.md`
+- **Piano di Lavoro**: `working/plans/piano-068-nuove-grammatiche-morphing.md`
+
+### `MACRO-052`: VARCO DOMINA — attraversamento e dimensione della memoria
+- **Descrizione**: doppio `D` apre un viaggio (glitch, rete, fuga, buco
+  nero, tunnel, data VHS) verso fotografie reali di `config/domina-images/`
+  che riaffiorano attraverso i renderer ordinari; doppio `D` riporta alla
+  rete neurale.
+- **Stato**: 🟡 IN PROGRESS — prima consegna (2026-11-27), collaudo aperto.
+- **Brief**: `team/briefs/brief-varco-domina-2026-11-27.md`,
+  `team/briefs/nota-vicario-varco-domina-2026-11-27.md`
+- **Piano di Lavoro**: `working/plans/piano-067-varco-domina.md`
+
+### `MACRO-051`: FLUID BIND — connessioni fluide fra le forme del raster
+- **Descrizione**: nuovo renderer Brain in cui le regioni del raster si
+  collegano con materia fluida nata dai loro bordi, a musica; primo gate
+  tecnico e percettivo disposto dal Vicario.
+- **Stato**: 🟡 IN PROGRESS — prototipo consegnato (solo manuale), rivisto
+  dopo il primo riscontro del Capo Supremo (fasci, tempi diversi, materia
+  senza pattern); collaudo a schermo da eseguire.
+- **Brief**: `team/briefs/brief-fluid-bind-2026-11-21.md`,
+  `team/briefs/nota-vicario-avvio-fluid-bind-2026-11-21.md`
+- **Piano di Lavoro**: `working/plans/piano-066-fluid-bind.md`
+
 ### `MACRO-050`: Nodi con animazione precostituita in STORY CONSTELLATION
 - **Descrizione**: in 3 navigazioni su 5 la camera entra in un nodo che anima
   uno degli SVG di `config/animated-svg/` per 3–9 s, a ritmo, con filtri

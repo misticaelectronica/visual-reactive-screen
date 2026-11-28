@@ -76,6 +76,45 @@ export async function readAnimatedSvg(fileName: string): Promise<string> {
 }
 
 /**
+ * VARCO DOMINA (PIANO-067, brief §11): fotografie reali in
+ * `config/domina-images/`, sorgente esclusiva della dimensione. Solo nomi di
+ * file immagine in quella cartella, mai percorsi; i file non vengono mai
+ * scritti né modificati.
+ */
+const DOMINA_IMAGE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp', '.gif', '.bmp', '.avif']
+
+function dominaImageDirectory(): string {
+  return path.join(brainConfigDirectory(), 'domina-images')
+}
+
+function isDominaImageName(fileName: string): boolean {
+  const lower = fileName.toLowerCase()
+  return !lower.startsWith('.') && DOMINA_IMAGE_EXTENSIONS.some((extension) => lower.endsWith(extension))
+}
+
+export async function listDominaImages(): Promise<string[]> {
+  try {
+    const entries = await readdir(dominaImageDirectory(), { withFileTypes: true })
+    return entries
+      .filter((entry) => entry.isFile() && isDominaImageName(entry.name))
+      .map((entry) => entry.name)
+      .sort()
+  } catch {
+    return []
+  }
+}
+
+export async function readDominaImage(fileName: string): Promise<Uint8Array> {
+  const directory = dominaImageDirectory()
+  const filePath = path.join(directory, String(fileName))
+  if (path.dirname(filePath) !== directory || !isDominaImageName(path.basename(filePath))) {
+    throw new Error(`Fotografia DOMINA non valida: ${fileName}`)
+  }
+  const buffer = await readFile(filePath)
+  return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength)
+}
+
+/**
  * `config/brainPhrasesBaseStory.txt` è il set curato a mano, eterno, mai
  * scritto da noi. `config/brainPhrases.txt` è invece il file che Brain
  * legge davvero — durante una sessione online il suo contenuto è quello
