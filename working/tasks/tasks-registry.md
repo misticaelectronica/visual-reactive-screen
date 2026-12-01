@@ -1,5 +1,19 @@
 # Registro Dettagliato dei Task (`tasks-registry.md`)
 
+## PIANO-072 — BRAIN VOICE (2026-11-30)
+
+- [x] **TASK-072-01 [DONE]**: brief e nota archiviati; ricognizione di
+  segnali, routing e latenza.
+- [x] **TASK-072-02 [DONE]**: canale IPC Output → main → Control, invio a
+  5 Hz in sola lettura; impostazioni della voce persistite.
+- [x] **TASK-072-03 [DONE]**: grammatica pura e 10 test.
+- [x] **TASK-072-04 [DONE]**: motore Web Audio, hook, pannello.
+- [x] **TASK-072-05 [DONE]**: test, typecheck, lint; prova del motore in
+  Electron con microfono finto; misura di `baseLatency`/`outputLatency`.
+- [ ] **TASK-072-06 [TODO]**: misura microfono-monitor con loopback hardware.
+- [ ] **TASK-072-07 [TODO]**: verifica routing in sala (ricorsione, feedback).
+- [ ] **TASK-072-08 [TODO]**: collaudo percettivo nei quattro regimi.
+
 ## PIANO-063 — Seconda passata sui volti (2026-11-10)
 
 - [x] **TASK-063-01 [DONE]**: diagnosi dai log (risoluzione, negative prompt, CFG).
@@ -1470,3 +1484,37 @@ manuale finale viene eseguito dal Capo Supremo.
 - [ ] **TASK-069-05 [TODO]**: collaudo del Capo Supremo dal vivo (nota §8);
   conferme su collocazione e palette (PIANO-069 §5).
 - [ ] **TASK-069-06 [TODO]**: misure su permanenze lunghe sulla macchina del live.
+
+## PIANO-070 — ENTITÀ (2026-11-28)
+
+- [x] **TASK-070-01 [DONE]**: archiviati brief Visual e nota del Vicario.
+- [x] **TASK-070-02 [DONE]**: motore puro `entitaEngine.ts` (reticolo,
+  morfologie continue, energia finita, limiti 0,4–1,8, locomozione dalla
+  contrazione, composizione 1–3, interazioni, colore, silenzio).
+- [x] **TASK-070-03 [DONE]**: disegno Three.js `entitaMorphingCanvas.ts`,
+  menu, rotazione, etichetta; 10 test; resa in Electron offscreen.
+- [ ] **TASK-070-04 [TODO]**: resa nella finestra Output e `pnpm build`.
+- [ ] **TASK-070-05 [TODO]**: collaudo del Capo Supremo dal vivo; scelte
+  aperte in PIANO-070 §5.
+- [ ] **TASK-070-06 [TODO]**: costo GPU su permanenze lunghe, macchina del live.
+- [x] **TASK-070-07 [DONE]**: revisione del Capo Supremo — due entità, più
+  grandi, movimento fluente.
+
+## PIANO-071 — VIAGGIO NELLE ONDE GRAVITAZIONALI (2026-11-28)
+
+- [x] **TASK-071-01 [DONE]**: archiviati brief Visual e nota del Vicario.
+- [x] **TASK-071-02 [DONE]**: motore puro `ondeGravitazionaliEngine.ts`
+  (campo unico, tre scale, configurazioni continue, musica, silenzio).
+- [x] **TASK-071-03 [DONE]**: disegno Three.js, menu, rotazione, etichetta;
+  12 test; resa in Electron offscreen (due giri).
+- [x] **TASK-071-04 [DONE]**: colori dalle impostazioni (disposizione del
+  Capo Supremo).
+- [x] **TASK-071-05 [DONE]**: sesta configurazione `doppia-imboccatura`
+  dalla foto di riferimento.
+- [x] **TASK-071-06 [DONE]**: Liquid Morphing disattivato via
+  `DISABLED_MORPHING_ALGORITHMS`, ripiego su Oniric, difetto della rotazione
+  a peso zero corretto.
+- [ ] **TASK-071-07 [TODO]**: resa nella finestra Output e `pnpm build`.
+- [ ] **TASK-071-08 [TODO]**: collaudo del Capo Supremo dal vivo; scelte
+  aperte in PIANO-071 §5.
+- [ ] **TASK-071-09 [TODO]**: costo GPU su permanenze lunghe, macchina del live.

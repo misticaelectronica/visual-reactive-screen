@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 import {
   IPC_CHANNELS,
   type AppSettings,
+  type BrainVoicePerceptionPayload,
+  type BrainVoiceRhythmPayload,
   type ControlApi,
   type DisplayInfo,
   type DmxInterface,
@@ -13,6 +15,7 @@ import {
 
 const controlApi: ControlApi = {
   dominaKey: () => ipcRenderer.send(IPC_CHANNELS.dominaKey),
+  dominaButton: () => ipcRenderer.send(IPC_CHANNELS.dominaButton),
   dmxOpen: (kind: DmxInterface) =>
     ipcRenderer.invoke(IPC_CHANNELS.dmxOpen, kind) as Promise<{ ok: boolean; error?: string }>,
   dmxSend: (universe: Uint8Array) =>
@@ -22,6 +25,18 @@ const controlApi: ControlApi = {
   onDmxProducer: (cb: (command: DmxProducerCommand) => void) => {
     const channel = IPC_CHANNELS.dmxProducerPush
     const handler = (_event: unknown, command: DmxProducerCommand) => cb(command)
+    ipcRenderer.on(channel, handler)
+    return () => ipcRenderer.removeListener(channel, handler)
+  },
+  onBioPerception: (cb: (payload: BrainVoicePerceptionPayload) => void) => {
+    const channel = IPC_CHANNELS.bioPerceptionPush
+    const handler = (_event: unknown, payload: BrainVoicePerceptionPayload) => cb(payload)
+    ipcRenderer.on(channel, handler)
+    return () => ipcRenderer.removeListener(channel, handler)
+  },
+  onVoiceRhythm: (cb: (payload: BrainVoiceRhythmPayload) => void) => {
+    const channel = IPC_CHANNELS.voiceRhythmPush
+    const handler = (_event: unknown, payload: BrainVoiceRhythmPayload) => cb(payload)
     ipcRenderer.on(channel, handler)
     return () => ipcRenderer.removeListener(channel, handler)
   },
@@ -63,6 +78,12 @@ const controlApi: ControlApi = {
 const outputApi: OutputApi = {
   sendDmxColors: (command: DmxProducerCommand) => {
     ipcRenderer.send(IPC_CHANNELS.dmxProducer, command)
+  },
+  sendBioPerception: (payload: BrainVoicePerceptionPayload) => {
+    ipcRenderer.send(IPC_CHANNELS.bioPerception, payload)
+  },
+  sendVoiceRhythm: (payload: BrainVoiceRhythmPayload) => {
+    ipcRenderer.send(IPC_CHANNELS.voiceRhythm, payload)
   },
   onVisualState: (cb: (state: VisualStatePayload) => void) => {
     const handler = (_event: unknown, state: VisualStatePayload) => {

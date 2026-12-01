@@ -119,6 +119,10 @@ const ENTRY_LOOK_TAU_MS = 140
 const CROSSING_AT = 0.72
 const CROSSING_WIDTH = 0.09
 const GLITCH_DECAY_MS = 220
+// VARCO DOMINA: media mobile della durata dei frame oltre la quale il varco
+// «rallenta» e il glitch resta acceso a bassa intensità.
+const VARCO_SLOW_FRAME_MS = 40
+const VARCO_SLOW_GLITCH_FLOOR = 0.3
 const GLITCH_BANDS = 7
 const GLITCH_MAX_SHIFT_PX = 90
 const GLITCH_RESEED_MS = 45
@@ -488,6 +492,10 @@ export function createStoryConstellationStage(
   let escapeArmed = false
   let varcoFov: number | null = null
   let varcoGlitch = 0
+  // Glitch che maschera fermi e rallentamenti dentro il varco (disp. Capo
+  // Supremo 2026-11-28), distinto da quello narrativo della fase `glitch`.
+  let varcoStallGlitch = 0
+  let varcoFrameAverageMs = 16
   let varcoPresence = 0
   let varcoLens = 0
   let varcoExposure = 1
@@ -1202,7 +1210,7 @@ export function createStoryConstellationStage(
 
   // Proiezione del buco nero dopo l'aggiornamento della camera.
   const refreshVarcoPost = (post: NetworkPostParams) => {
-    post.glitch = varcoGlitch
+    post.glitch = Math.max(varcoGlitch, varcoStallGlitch)
     post.exposure = varcoExposure
     post.lens = varcoLens
     post.audio = varcoAudio
@@ -1302,7 +1310,7 @@ export function createStoryConstellationStage(
       varcoTunnelProgress = progress
       // Dal nero dell'orizzonte alla materia del tunnel.
       const exposure = smoothstepRange(0, 0.08, progress)
-      passage?.renderTunnel(dt, { progress, exposure, audio: varcoAudio }, now)
+      passage?.renderTunnel(dt, { progress, exposure, audio: varcoAudio, glitch: varcoStallGlitch }, now)
     } else {
       navigateVarco(dt, sub, progress, varcoAudio)
       varcoPost ??= {
@@ -1399,11 +1407,22 @@ export function createStoryConstellationStage(
       // era fermato: niente balzo in avanti per recuperare il tempo perso.
       const dt = Math.max(0, Math.min(MAX_FRAME_STEP_MS, dtMs))
       stalled = dtMs > STALL_THRESHOLD_MS
-      // VARCO DOMINA: il glitch è quello del varco, mai quello dei fermi.
+      // VARCO DOMINA: oltre al glitch della fase, ora anche i fermi e i
+      // rallentamenti glitchano (disp. Capo Supremo 2026-11-28: «ogni tanto
+      // il varco rallenta, puoi glitchare anche lì»).
       if (phase === 'varco') {
         glitch = 0
+        const frameMs = Math.max(0, Math.min(250, dtMs))
+        varcoFrameAverageMs += (frameMs - varcoFrameAverageMs) * 0.12
+        if (stalled) varcoStallGlitch = 1
+        else varcoStallGlitch *= Math.exp(-frameMs / GLITCH_DECAY_MS)
+        if (varcoFrameAverageMs > VARCO_SLOW_FRAME_MS) {
+          varcoStallGlitch = Math.max(varcoStallGlitch, VARCO_SLOW_GLITCH_FLOOR)
+        }
         return updateVarco(dt, now, input)
       }
+      varcoStallGlitch = 0
+      varcoFrameAverageMs = 16
       // Nessun glitch entrando o stando in un nodo animato (disp. Capo
       // Supremo 2026-11-15: «quel glitch è troppo forte [...] o lo togli del
       // tutto»): il montaggio dell'SVG causa proprio lì un fermo dei frame.

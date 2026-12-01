@@ -52,3 +52,45 @@ describe('2001 disattivato, non cancellato', () => {
     }
   })
 })
+
+describe('copertura della rotazione morphing', () => {
+  it('ogni algoritmo attivo viene scelto, quelli disattivati mai', async () => {
+    const { MORPHING_ALGORITHMS, isMorphingAlgorithmEnabled } = await import('./types')
+    const { buildMorphingRotationCandidates, pickMorphingRotationCandidate } = await import('./morphingRotation')
+    let current = buildMorphingRotationCandidates()[1]
+    const picked = new Set<string>()
+    let seed = 7
+    const random = () => {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    for (let i = 0; i < 5000; i += 1) {
+      current = pickMorphingRotationCandidate(current, false, random)
+      picked.add(current.algorithm)
+    }
+    for (const algorithm of MORPHING_ALGORITHMS) {
+      expect(picked.has(algorithm)).toBe(isMorphingAlgorithmEnabled(algorithm))
+    }
+  })
+})
+
+describe('Liquid Morphing disattivato con onore, non cancellato', () => {
+  it('resta nel codice con i suoi preset ma esce dalla rotazione e dal ripiego', async () => {
+    const { fallbackMorphingAlgorithm } = await import('./types')
+    const { MORPHING_PRESETS } = await import('./morphingPresets')
+    expect(isMorphingAlgorithmEnabled('liquid')).toBe(false)
+    expect(MORPHING_PRESETS.length).toBeGreaterThan(0)
+    expect(buildMorphingRotationCandidates().map((candidate) => candidate.algorithm)).not.toContain('liquid')
+    expect(fallbackMorphingAlgorithm()).toBe('oniric')
+  })
+
+  it('la rotazione non sceglie mai Liquid, nemmeno con roll = 0', () => {
+    const current = { id: 'liquid:ritual-drift', label: 'Liquid', algorithm: 'liquid' as const, presetId: 'ritual-drift' }
+    for (let step = 0; step < 200; step += 1) {
+      const roll = step / 200
+      const picked = pickMorphingRotationCandidate(current, false, () => roll)
+      expect(picked).toBeDefined()
+      expect(picked.algorithm).not.toBe('liquid')
+    }
+  })
+})

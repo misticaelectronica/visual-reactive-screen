@@ -428,6 +428,7 @@ Algoritmi:
 - Black Panel Reveal: [`src/renderer/output/blackPanelMorphingCanvas.ts`](src/renderer/output/blackPanelMorphingCanvas.ts) — nuova grammatica V1 (PIANO-068)
 - Fluid Lattice Morph: [`src/renderer/output/fluidLatticeMorphingCanvas.ts`](src/renderer/output/fluidLatticeMorphingCanvas.ts) — nuova grammatica V1 (PIANO-068), forma che fluisce senza soste
 - Dust Veil: [`src/renderer/output/dustVeilMorphingCanvas.ts`](src/renderer/output/dustVeilMorphingCanvas.ts) — materia granulare in masse oblique sul nero, quattro stati e quattro varianti (PIANO-069)
+- Onde Gravitazionali: [`src/renderer/output/ondeGravitazionaliMorphingCanvas.ts`](src/renderer/output/ondeGravitazionaliMorphingCanvas.ts) — campo ondulatorio attraversato con camera fissa, sei configurazioni continue, colori dalle impostazioni (PIANO-071)
 
 Regole:
 
@@ -438,6 +439,7 @@ Regole:
 - Preset 2001 richiesti: `base`, `bright-dense`, `deep-dense`, `deep-dance-norwell`, `horizontal`, `parallel-slit`, `parallel-slit-ultra`, `eq-progressive`.
 - Transizioni 2001 in [`src/renderer/output/OutputApp.tsx`](src/renderer/output/OutputApp.tsx): `enter2001`, `exit2001`, `internal2001`.
 - Il renderer 2001 legge `setTransitionState()` e non deve resettare i ribbon tra preset 2001.
+- **Liquid Morphing disattivato con onore, non cancellato** (disposizione del Capo Supremo 2026-11-28): grazie per il grande servizio reso. Resta in `DISABLED_MORPHING_ALGORITHMS`; il ripiego per algoritmi disattivati o non validi è `fallbackMorphingAlgorithm()` (oggi Oniric), non più Liquid.
 - **2001 disattivato, non cancellato** (disposizione del Capo Supremo 2026-11-28): resta fuori da rotazione e scelta tramite `DISABLED_MORPHING_ALGORITHMS` in [`src/shared/types.ts`](src/shared/types.ts). Nessun morphing si cancella: codice, preset e transizioni restano.
 - Oniric ha controlli dedicati di debug/visibilita nella UI.
 - `motionProfile` governa la risposta musicale:
@@ -684,6 +686,7 @@ Se l'audio non parte su macOS:
 - [`src/preload/preload.ts`](src/preload/preload.ts): contextBridge
 - [`src/renderer/control/ControlApp.tsx`](src/renderer/control/ControlApp.tsx): loop audio/visual state
 - [`src/renderer/control/hooks/useAudioAnalyzer.ts`](src/renderer/control/hooks/useAudioAnalyzer.ts): acquisizione e analisi audio
+- [`src/renderer/control/voice/`](src/renderer/control/voice/): BRAIN VOICE (PIANO-072), voce dal microfono trasformata dallo stato percettivo; vedi `skills.md`
 - [`src/renderer/output/OutputApp.tsx`](src/renderer/output/OutputApp.tsx): ricezione stato, renderer output, overlay diagnostico
 - [`src/renderer/output/visualSurface.ts`](src/renderer/output/visualSurface.ts): base color layer
 - [`src/shared/visualEngine.ts`](src/shared/visualEngine.ts): logica flash/colore pura

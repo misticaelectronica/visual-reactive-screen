@@ -37,7 +37,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   brainRendererId: 'print2d',
   brainRendererMode: 'manual',
   brainRendererRotationMs: 30_000,
-  morphingAlgorithm: 'liquid',
+  // Liquid è disattivato (2026-11-28): il default è Oniric, stesso preset.
+  morphingAlgorithm: 'oniric',
   morphingPresetId: 'ritual-drift',
   motionProfile: 'dub',
   audioMode: 'baseline',
@@ -77,4 +78,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dynamicMorphingRotationEnabled: true,
   publicSessionFormUrl: '',
   publicSessionCsvUrl: '',
+  voiceInputDeviceId: null,
+  voiceOutputDeviceId: null,
+  voiceInputGainDb: 0,
+  voiceOutputVolume: 0.8,
+  voiceIntensity: 1,
+  voiceCharacter: 'metamorphosis',
 }

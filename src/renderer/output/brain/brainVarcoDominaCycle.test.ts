@@ -59,7 +59,7 @@ describe('ciclo VARCO DOMINA', () => {
     const cycle = createDominaCycle(() => 0.5)
     expect(cycle.toggle(0)).toBe('enter')
     const seen: string[] = [cycle.phase()]
-    for (let t = 0; t <= 120_000; t += 100) seen.push(...cycle.step(t))
+    for (let t = 0; t <= 200_000; t += 100) seen.push(...cycle.step(t))
     expect(seen).toEqual(['glitch', 'network', 'escape', 'black-hole', 'tunnel', 'emergence', 'domina', 'return', 'off'])
   })
 
@@ -69,8 +69,8 @@ describe('ciclo VARCO DOMINA', () => {
     const passage = dominaPassageDurationMs()
     cycle.step(passage)
     const connection = cycle.state(passage).connectionRemainingMs as number
-    expect(connection).toBeGreaterThanOrEqual(20_000)
-    expect(connection).toBeLessThanOrEqual(45_000)
+    expect(connection).toBeGreaterThanOrEqual(50_000)
+    expect(connection).toBeLessThanOrEqual(75_000)
     expect(cycle.state(passage + 5_000).connectionRemainingMs).toBe(connection - 5_000)
     // Il riaffioramento finisce prima della caduta.
     cycle.step(passage + connection * DOMINA_EMERGENCE_SHARE)
@@ -83,14 +83,14 @@ describe('ciclo VARCO DOMINA', () => {
     expect(cycle.state(passage + connection).connectionRemainingMs).toBeNull()
   })
 
-  it('connessione fra 20 e 45 s, secondi interi, estremi inclusi', () => {
-    expect(pickDominaConnectionMs(() => 0)).toBe(20_000)
-    expect(pickDominaConnectionMs(() => 0.9999)).toBe(45_000)
+  it('connessione fra 50 e 75 s, secondi interi, estremi inclusi', () => {
+    expect(pickDominaConnectionMs(() => 0)).toBe(50_000)
+    expect(pickDominaConnectionMs(() => 0.9999)).toBe(75_000)
     for (let i = 0; i < 500; i++) {
       const ms = pickDominaConnectionMs()
       expect(ms % 1000).toBe(0)
-      expect(ms).toBeGreaterThanOrEqual(20_000)
-      expect(ms).toBeLessThanOrEqual(45_000)
+      expect(ms).toBeGreaterThanOrEqual(50_000)
+      expect(ms).toBeLessThanOrEqual(75_000)
     }
   })
 
@@ -143,11 +143,11 @@ describe('ciclo VARCO DOMINA', () => {
     const passage = dominaPassageDurationMs()
     cycle.step(passage + 10_000)
     cycle.toggle(passage + 10_000)
-    cycle.step(passage + 20_000)
+    cycle.step(passage + 50_000)
     expect(cycle.phase()).toBe('off')
     cycle.toggle(200_000)
     cycle.step(200_000 + passage + 1_000)
-    const emergenceMs = 33_000 * DOMINA_EMERGENCE_SHARE
+    const emergenceMs = 63_000 * DOMINA_EMERGENCE_SHARE
     expect(cycle.state(200_000 + passage + 1_000).emergence).toBeCloseTo(1_000 / emergenceMs, 3)
   })
 
@@ -244,3 +244,20 @@ describe('scritte del varco', () => {
     for (const char of `${DOMINA_PASSAGE_LABEL}15.06.1999 - 01:37`) expect(dominaGlyph(char)).not.toBeNull()
   })
 })
+
+describe('comparsa delle foto in DOMINA', () => {
+  it('dura fra 10 e 15 secondi, a battiti interi', async () => {
+    const { pickDominaPhotoTransitionMs } = await import('./brainVarcoDominaCycle')
+    for (const beat of [260, 428, 500, 612, 857, 1_200]) {
+      for (const roll of [0, 0.25, 0.5, 0.75, 0.999]) {
+        const ms = pickDominaPhotoTransitionMs(beat, () => roll)
+        expect(ms).toBeGreaterThanOrEqual(10_000)
+        expect(ms).toBeLessThanOrEqual(15_000)
+        expect(ms % beat).toBe(0)
+      }
+    }
+    expect(pickDominaPhotoTransitionMs(500, () => 0)).toBe(10_000)
+    expect(pickDominaPhotoTransitionMs(500, () => 0.999)).toBe(15_000)
+  })
+})
+

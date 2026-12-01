@@ -7,6 +7,8 @@ import type {
   ConsciousnessMotionQuery,
   ConsciousnessStateSnapshot,
   DmxInterface,
+  BrainVoicePerceptionPayload,
+  BrainVoiceRhythmPayload,
   DmxProducerCommand,
   SaveDreamImageRequest,
   VisualStateAck,
@@ -111,6 +113,13 @@ export function registerIpcHandlers(): void {
     output.webContents.send(IPC_CHANNELS.dominaToggle)
   })
 
+  // Pulsante in console: un clic vale già il doppio `D`.
+  ipcMain.on(IPC_CHANNELS.dominaButton, () => {
+    const output = getOutputWindow()
+    if (!output || output.isDestroyed()) return
+    output.webContents.send(IPC_CHANNELS.dominaToggle)
+  })
+
   ipcMain.handle(
     IPC_CHANNELS.writeBrainPhrasesFile,
     (_event, content: string) => writeBrainPhrasesFile(content),
@@ -161,5 +170,12 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.dmxCaptureScreen, () => dmxCaptureScreen(getOutputWindow()))
   ipcMain.on(IPC_CHANNELS.dmxProducer, (_e, command: DmxProducerCommand) => {
     getControlWindow()?.webContents.send(IPC_CHANNELS.dmxProducerPush, command)
+  })
+  // BRAIN VOICE (PIANO-072): stesso schema del producer DMX, sola lettura.
+  ipcMain.on(IPC_CHANNELS.bioPerception, (_e, payload: BrainVoicePerceptionPayload) => {
+    getControlWindow()?.webContents.send(IPC_CHANNELS.bioPerceptionPush, payload)
+  })
+  ipcMain.on(IPC_CHANNELS.voiceRhythm, (_e, payload: BrainVoiceRhythmPayload) => {
+    getControlWindow()?.webContents.send(IPC_CHANNELS.voiceRhythmPush, payload)
   })
 }

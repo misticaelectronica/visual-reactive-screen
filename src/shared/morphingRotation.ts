@@ -75,6 +75,18 @@ export function buildMorphingRotationCandidates(): MorphingRotationCandidate[] {
       algorithm: 'dust-veil' as const,
       presetId: preset.id,
     })),
+    ...GRAMMAR_MORPHING_PRESETS.map((preset) => ({
+      id: `entita:${preset.id}`,
+      label: 'Entità',
+      algorithm: 'entita' as const,
+      presetId: preset.id,
+    })),
+    ...GRAMMAR_MORPHING_PRESETS.map((preset) => ({
+      id: `onde-gravitazionali:${preset.id}`,
+      label: 'Onde Gravitazionali',
+      algorithm: 'onde-gravitazionali' as const,
+      presetId: preset.id,
+    })),
   ]
   return candidates.filter(
     (candidate) => candidate.algorithm === 'none' || isMorphingAlgorithmEnabled(candidate.algorithm),
@@ -125,6 +137,12 @@ export function pickMorphingRotationCandidate(
     dustVeil: candidates.filter(
       (candidate) => candidate.algorithm === 'dust-veil' && candidate.id !== current.id,
     ),
+    entita: candidates.filter(
+      (candidate) => candidate.algorithm === 'entita' && candidate.id !== current.id,
+    ),
+    ondeGravitazionali: candidates.filter(
+      (candidate) => candidate.algorithm === 'onde-gravitazionali' && candidate.id !== current.id,
+    ),
   }
   const weightedFamilies = [
     { family: 'liquid' as const, weight: pools.liquid.length > 0 ? 0.23 : 0 },
@@ -134,6 +152,8 @@ export function pickMorphingRotationCandidate(
     { family: 'blackPanel' as const, weight: pools.blackPanel.length > 0 ? 0.15 : 0 },
     { family: 'fluidLattice' as const, weight: pools.fluidLattice.length > 0 ? 0.15 : 0 },
     { family: 'dustVeil' as const, weight: pools.dustVeil.length > 0 ? 0.15 : 0 },
+    { family: 'entita' as const, weight: pools.entita.length > 0 ? 0.15 : 0 },
+    { family: 'ondeGravitazionali' as const, weight: pools.ondeGravitazionali.length > 0 ? 0.15 : 0 },
   ]
   const total = weightedFamilies.reduce((sum, item) => sum + item.weight, 0)
   if (total <= 0) {
@@ -145,6 +165,9 @@ export function pickMorphingRotationCandidate(
 
   let roll = random() * total
   for (const item of weightedFamilies) {
+    // Una famiglia senza candidati (es. un algoritmo disattivato) non si sceglie
+    // mai, nemmeno con roll = 0.
+    if (item.weight <= 0) continue
     roll -= item.weight
     if (roll <= 0) {
       const pool =
@@ -156,6 +179,10 @@ export function pickMorphingRotationCandidate(
               ? pools.fluidLattice
               : item.family === 'dustVeil'
                 ? pools.dustVeil
+              : item.family === 'entita'
+                ? pools.entita
+              : item.family === 'ondeGravitazionali'
+                ? pools.ondeGravitazionali
               : item.family === 'liquid'
             ? pools.liquid
             : item.family === 'oniric'

@@ -1,5 +1,190 @@
 # Stato Globale del Progetto (`STATE.md`)
 
+## BRAIN VOICE — METAMORPHOSIS — PIANO-072 — 2026-11-30
+
+**Aggiornamento in sessione**: voce muta corretta (`setValueAtTime`, verificato
+col microfono reale), anti-larsen, spia CLIP microfono/gain, carattere
+`profonda` (pitch −5 st, saturazione forte, ring fino al 50%) e `aliena`
+(cavernosa, autotune duro su tonica La 110 Hz con figura sul ritmo, metallo
+robotico, flanger ed eco con ritorno a tempo, il tutto come trasmissione
+radio dallo spazio: banda stretta, statica e bip Quindar solo con la voce) su disposizione del Capo Supremo. Non usare l'Isolamento vocale di macOS: toglie la musica
+all'analisi.
+
+**FATTO, collaudo dal vivo da eseguire (MACRO-057).** Brief Audio
+`AUDIO-VOICE-001` e nota del Vicario in `team/briefs/`. La voce reale dal
+microfono cambia natura con lo stato percettivo di Brain.
+- Modulo autonomo nella Control Window (`src/renderer/control/voice/`):
+  grammatica pura, motore Web Audio con `AudioContext` proprio, pannello.
+  Pulsante BRAIN VOICE ON/OFF, OFF all'avvio, microfono e uscita propri,
+  livello, CLIP, gain, volume, VOICE INTENSITY.
+- Stato percettivo: l'Output invia a 5 Hz, in sola lettura, regime e
+  segnali già calcolati (`fx:bio-perception` → `fx:bio-perception-push`).
+  Musica assente = `silenceAuthorized` già esistente: nessun segnale nuovo.
+  Analisi audio e ciclo Visual non toccati.
+- CORPO con **filtri risonanti, non formant shifting reale** (dichiarato,
+  nota §9); MATERIA ring modulation parallela; SPAZIO due convoluzioni
+  miscelate per un decay continuo, con ducking mentre si parla.
+- **Latenza**: catena senza blocchi, ma Chromium sul Mac di sviluppo
+  dichiara 5,8 ms di buffer + 22–28 ms d'uscita: il 5–10 ms non si
+  raggiunge con l'uscita interna. Ripiego del brief §11: monitor diretto
+  dall'interfaccia, voce trasformata al pubblico.
+1044 test verdi (10 nuovi), typecheck, lint; motore provato in Electron
+con microfono finto; `pnpm build` ok. Da fare: misura con loopback, verifica routing in
+sala (ricorsione, feedback), collaudo nei quattro regimi. DEP-001 e
+DEP-002 `NON COINVOLTO`.
+
+## VIAGGIO NELLE ONDE GRAVITAZIONALI — PIANO-071 — 2026-11-28
+
+**FATTO, collaudo dal vivo da eseguire (MACRO-056).** Brief Visual e nota
+del Vicario in `team/briefs/`. Nuovo algoritmo del Morphing
+`onde-gravitazionali` («Onde Gravitazionali» nel menu, rotazione con peso
+0,15), in Three.js. Motore puro (`ondeGravitazionaliEngine.ts`) separato dal
+disegno (`ondeGravitazionaliMorphingCanvas.ts`).
+- Una sola superficie di rivoluzione vista dall'interno: imboccatura vicina
+  attorno all'osservatore, strozzatura al centro, ala lontana che si riapre.
+  Le onde sono linee di uguale fase di un'unica funzione: anello,
+  increspatura e luce vengono dalla stessa fase.
+- Camera fissa (nessuna deroga): il viaggio è propagazione della fase; la
+  respirazione nasce al centro e si propaga, nulla ai bordi dello schermo.
+- Tre scale (1–4 / 8–32 / 64–256 battiti) con confini mai coincidenti; sei
+  configurazioni continue: le cinque del brief più **«Doppia Imboccatura»
+  dalla foto** del Capo Supremo (asse orizzontale, imbuti a V verso
+  l'osservatore).
+- **Colori dalle impostazioni** (base/intenso/flash, inseguiti), per
+  disposizione del Capo Supremo: supera la monocromia fissa della nota §8.
+- Silenzio secondo la nota §7: rallentamento fino alla sospensione, luce
+  residua, configurazione conservata, ripresa senza reset.
+
+**Liquid Morphing disattivato con onore** (disposizione del Capo Supremo):
+in `DISABLED_MORPHING_ALGORITHMS` come il 2001, nulla cancellato. Il ripiego
+per algoritmi disattivati/non validi passa da Liquid al primo attivo
+(Oniric, `fallbackMorphingAlgorithm`); default `oniric`. Corretto un difetto
+della rotazione con famiglia a peso zero.
+
+1034 test verdi (14 nuovi), typecheck, lint; resa reale in Electron
+offscreen. Da fare: resa nell'app, `pnpm build`, collaudo. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## ENTITÀ — PIANO-070 — 2026-11-28
+
+**Revisione del Capo Supremo** («più grande, muoversi fluente, vanno bene 2
+entità»): sempre due entità; corpi quasi doppi e più vicini alla camera,
+reticolo 40×60; spinta distribuita in ~0,8 s, attrito anisotropo, virate
+morbide (test di fluidità nuovo). Resa in Electron rivista. Collaudo dal
+vivo da eseguire.
+
+**FATTO, collaudo dal vivo da eseguire (MACRO-055).** Brief Visual e nota
+del Vicario in `team/briefs/`. Nuovo algoritmo del Morphing `entita`
+(«Entità» nel menu, rotazione con peso 0,15), in Three.js. Il motore puro
+(`entitaEngine.ts`) è separato dal disegno (`entitaMorphingCanvas.ts`).
+- Da una a tre entità; il corpo è un reticolo di punti luminosi a topologia
+  fissa. Le sette morfologie della nota sono pesi continui, mai stacchi.
+- Energia finita: la contrazione concentra la luce, l'onda di distensione
+  redistribuisce a somma nulla. Estensione effettiva sempre in [0,4; 1,8].
+- La locomozione nasce dal getto della contrazione e dal `lowMid`; virate
+  graduali, coda che si piega. Entrate e uscite solo da fuori campo; orbite
+  temporanee e attraversamenti come campi.
+- Segnali tutti esistenti: bande, beat e posizione musicale, pressione
+  percettiva (`bioPerceptionSource`) come regime.
+- Silenzio secondo la nota §10: niente beat simulati, rallentamento per
+  inerzia fino a una deriva residua minima, ripresa senza reset.
+  **Tensione segnalata** con la regola generale «movimento quasi nullo».
+1020 test verdi (10 nuovi), typecheck, lint; resa reale in Electron
+offscreen. Da fare: resa nell'app, `pnpm build`, collaudo. L'immagine di
+riferimento del brief non è arrivata all'Ingegneria. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## VARCO DOMINA: pulsante in console, data VHS, foto subito nette — 2026-11-28
+
+**FATTO, verifica a schermo da eseguire.** Disposizioni del Capo Supremo:
+- **Pulsante «Varco Domina»** nella barra della Control Window: un clic vale
+  il doppio `D` (canale `fx:domina-button`, main → `dominaToggle`). Attivo
+  solo con l'uscita aperta; con Brain non attivo l'Output lo ignora come il
+  doppio `D`.
+- **Data VHS ripristinata** in basso a sinistra dentro DOMINA (a destra nel
+  tunnel): `DOMINA_DATE_OVERLAY_SUSPENDED = false`. Supera per decisione del
+  Capo Supremo la sospensione della nota del Vicario (§2).
+- **Foto all'opacità piena prima e più nette**: la comparsa 10–15 s agiva
+  solo fra una foto e l'altra; lo strato seguiva il riaffioramento legato
+  alla connessione (opacità piena fino a ~28 s). Ora il riaffioramento
+  (opacità, nitidezza, colore) non è mai più lento della comparsa della
+  prima foto (`createDominaTrack`).
+- **VHS più leggero**: righe, vignetta, frangia, grana, cambio testine,
+  sfocatura minima e tono ridotti circa a metà.
+- **Secondo giro** («si deve vedere bene il raster», «togli un po' di vhs»,
+  «aumenta la forchetta di 30 secondi»): riaffioramento più rapido (opacità
+  piena a 0,6 del tratto, nitidezza a 0,7, colore a 0,6); VHS ancora
+  ridotto, senza sfocatura minima e a saturazione piena; connessione 50–75 s
+  (prima 20–45), interpretato come +30 s su entrambi gli estremi.
+- **Renderer che cambiano come nella storia**: in DOMINA il selettore non
+  avanzava mai (nessuna chiamata a `advanceStoryRenderer`), quindi un solo
+  renderer per tutta la connessione. Ora ogni quattro foto sono una storia
+  (`domina:<ingresso>:<gruppo>`): fra una foto e l'altra il renderer avanza
+  come fra i fotogrammi, a ogni quarta foto riparte un mazzo nuovo
+  (`advanceDominaRenderer` in `brainController.ts`). Ritmo delle foto
+  invariato (comparsa 10–15 s).
+Typecheck, lint, test DOMINA e Control, `pnpm build`. DEP-001 e DEP-002
+`NON COINVOLTO`.
+
+## VARCO DOMINA: comparsa delle foto più lunga — 2026-11-28
+
+**FATTO.** Disposizione del Capo Supremo: il tempo in cui una foto di DOMINA
+arriva all'opacità piena sale leggermente, casuale fra 10 e 15 s, mai oltre
+(prima 6–9 s come i fotogrammi delle storie, che restano invariati).
+`pickDominaPhotoTransitionMs` in `brainVarcoDominaCycle.ts`, a battiti
+interi; la durata totale della foto si allunga di conseguenza. Test nuovo.
+
+## VARCO DOMINA: ripresa VHS leggera sulle foto — 2026-11-28
+
+**FATTO, verifica a schermo da eseguire.** Disposizione del Capo Supremo:
+«nel varco domina le foto e i raster e i renderer devono stare dietro un
+filtro che simula anche leggermente la ripresa con VHS». Sullo strato delle
+foto di DOMINA (che passano dai renderer ordinari) il filtro del
+riaffioramento ora aggiunge morbidezza minima, saturazione un poco più bassa
+e tono caldo; sopra lo strato un velo con righe di scansione, rumore
+orizzontale, vignetta, frangia cromatica ai bordi e banda del cambio testine
+in basso (`createDominaVhsVeil` in `brainVarcoDomina.ts`). Il rumore si
+rinnova solo con la musica. Decisione esplicita del Capo Supremo, che supera
+per DOMINA la sospensione del VHS diegetico della nota del Vicario (§2).
+Resa reale in Electron su immagine sintetica.
+
+## VARCO DOMINA: tolta la scritta laterale — 2026-11-28
+
+**FATTO.** Disposizione del Capo Supremo: «togli la scritta varco domina».
+Il display di DOMINA non disegna più «VARCO DOMINA» lampeggiante ai lati
+durante il viaggio (`brainVarcoDomina.ts`). Restano la riga di connessione e
+il conto alla rovescia; la data resta sospesa. Typecheck, lint, test DOMINA.
+
+**Glitch sui rallentamenti del varco** («ogni tanto il varco rallenta, puoi
+glitchare anche lì»): nello stage del viaggio i fermi (frame oltre 45 ms)
+accendono il glitch al massimo, che poi decade; se la media dei frame supera
+40 ms il glitch resta acceso a 0,3. Nelle fasi glitch/rete/fuga/buco nero
+passa dallo shader del varco, nel tunnel da fasce ridisegnate spostate
+(`brainStoryConstellationStage.ts`, `brainVarcoDominaPassage.ts`). Verifica
+a schermo durante un vero rallentamento da eseguire.
+
+## Rotazione morphing corretta, passaggi legati, PsyHyp senza onde verticali — 2026-11-28
+
+**FATTO, verifica a schermo da eseguire.** Tre disposizioni del Capo Supremo:
+- **Rotazione** («controlla se funziona»): funzionava a catena. Ogni
+  rotazione riavviava l'effetto in `ControlApp.tsx`, che ruotava di nuovo
+  senza attesa (3–10 cambi di fila, «No Morphing» di un istante). Ora un
+  cambio ogni 18–36 s (45–85 con PsyHyp) e la pausa senza morphing dura un
+  intervallo intero; verificato montando il Control in un test con timer
+  finti (`ControlApp.rotation.test.ts`). Tutti gli algoritmi attivi sono in
+  rotazione (Liquid, Oniric, PsyHyp, Black Panel, Fluid Lattice, Dust Veil);
+  il 2001 mai (test in `morphingRotation.test.ts`).
+- **PsyHyp senza onde verticali**: radice a rami dritti, sentiero a una curva,
+  frattura a crepa irregolare, tolta la guida a zig-zag centrale.
+- **Passaggi fra morphing legati alle strutture** e più lunghi (9–15 s invece
+  di 4,5–7,5): `morphingStructureBinding.ts`, il nuovo affiora dentro le
+  strutture luminose del vecchio e poi il vecchio dentro quelle del nuovo.
+  Esclusi Brain e 2001. Resa reale in Electron (PsyHyp → Fluid Lattice).
+1009 test verdi, typecheck, lint. Test DUST VEIL «senza stacchi» instabile
+nella suite completa (passa da solo), non toccato. DEP-001 `NON COINVOLTO`
+(passaggi dell'interludio invariati: Brain escluso dal legame), DEP-002
+`NON COINVOLTO`.
+
 ## DUST VEIL — PIANO-069 — 2026-11-28
 
 **FATTO, collaudo dal vivo da eseguire (MACRO-054).** Brief Visual e nota

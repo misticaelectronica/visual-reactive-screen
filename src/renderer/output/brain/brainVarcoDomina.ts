@@ -326,11 +326,7 @@ export function createDominaHud(parent: HTMLElement): DominaHud {
   }
   const dateRight = osdCanvas({ bottom: '6%', right: '4%' })
   const dateLeft = osdCanvas({ bottom: '6%', left: '4%' })
-  // Ai lati, a metà altezza; il lampeggio è un taglio netto da display.
-  const sideLeft = osdCanvas({ top: '50%', left: '3%', transform: 'translateY(-50%)', transition: 'none' })
-  const sideRight = osdCanvas({ top: '50%', right: '3%', transform: 'translateY(-50%)', transition: 'none' })
-  drawOsdText(sideLeft, DOMINA_PASSAGE_LABEL, screenHeight(), 0.032)
-  drawOsdText(sideRight, DOMINA_PASSAGE_LABEL, screenHeight(), 0.032)
+  // Scritta «VARCO DOMINA» ai lati tolta (disp. Capo Supremo 2026-11-28).
 
   // Riga cyberpunk: neon ciano con controcampo magenta, maiuscolo spaziato.
   const cyber = (style: Partial<CSSStyleDeclaration>) => {
@@ -370,9 +366,6 @@ export function createDominaHud(parent: HTMLElement): DominaHud {
     update(state) {
       dateRight.style.opacity = state.date === 'right' ? '0.94' : '0'
       dateLeft.style.opacity = state.date === 'left' ? '0.94' : '0'
-      const blink = state.passageElapsedMs !== null && dominaPassageBlinkOn(state.passageElapsedMs)
-      sideLeft.style.opacity = blink ? '0.9' : '0'
-      sideRight.style.opacity = blink ? '0.9' : '0'
       const inside = state.connectionRemainingMs !== null
       connection.style.opacity = inside ? '0.95' : '0'
       countdown.style.opacity = inside ? '0.95' : '0'
@@ -442,6 +435,159 @@ export type DominaTrack = {
 
 const fallbackSvg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 9"><rect width="16" height="9" fill="#120c0e"/></svg>'
 
+// --- Ripresa VHS (disp. Capo Supremo 2026-11-28) -------------------------
+//
+// «Nel varco domina le foto e i raster e i renderer devono stare dietro un
+// filtro che simula anche leggermente la ripresa con VHS.» Il filtro di
+// colore si aggiunge a quello del riaffioramento sullo strato delle foto;
+// sopra lo strato, un velo con righe di scansione, grana, vignetta e la
+// banda disturbata in basso tipica del cambio testine. Il velo sta fuori
+// dallo strato, così le righe restano nitide anche quando le foto sono
+// sfocate. Check Silenzio: la grana si rinnova solo con la musica; nel
+// silenzio il velo resta fermo. Check Costo: una tela di grana a 320×270
+// rinnovata al più 15 volte al secondo (8 in low power), il resto è CSS.
+// Nota: la nota del Vicario del 28/11 (§2) sospendeva il VHS diegetico
+// automatico; questo filtro è una decisione esplicita del Capo Supremo,
+// limitato a DOMINA.
+
+const DOMINA_VHS_MIN_BLUR = 0
+const DOMINA_VHS_SATURATION = 1
+const DOMINA_VHS_TONE = 'sepia(0.03)'
+const DOMINA_VHS_GRAIN_SIZE = { width: 320, height: 270 }
+const DOMINA_VHS_GRAIN_MS = 1_000 / 15
+const DOMINA_VHS_GRAIN_LOW_POWER_MS = 1_000 / 8
+
+export type DominaVhsVeil = {
+  update(opacity: number, musical: boolean, now: number, lowPowerMode: boolean): void
+  destroy(): void
+}
+
+export function createDominaVhsVeil(parent: HTMLElement): DominaVhsVeil {
+  const veil = document.createElement('div')
+  veil.dataset.brainPhase = 'domina-vhs'
+  Object.assign(veil.style, {
+    position: 'absolute',
+    inset: '0',
+    zIndex: '2',
+    pointerEvents: 'none',
+    opacity: '0',
+    overflow: 'hidden',
+  })
+  const part = (style: Partial<CSSStyleDeclaration>) => {
+    const node = document.createElement('div')
+    Object.assign(node.style, { position: 'absolute', inset: '0', pointerEvents: 'none', ...style })
+    veil.appendChild(node)
+    return node
+  }
+  // Righe di scansione e vignetta.
+  part({
+    backgroundImage: 'repeating-linear-gradient(0deg, rgba(0,0,0,0.03) 0px, rgba(0,0,0,0.03) 1px, rgba(0,0,0,0) 1px, rgba(0,0,0,0) 3px)',
+  })
+  part({
+    background: 'radial-gradient(ellipse at center, rgba(0,0,0,0) 74%, rgba(0,0,0,0.1) 100%)',
+  })
+  // Leggera frangia cromatica ai bordi verticali del quadro.
+  part({
+    background: 'linear-gradient(90deg, rgba(255,40,90,0.02) 0%, rgba(0,0,0,0) 6%, rgba(0,0,0,0) 94%, rgba(40,170,255,0.02) 100%)',
+    mixBlendMode: 'screen',
+  })
+  // Grana.
+  const grain = document.createElement('canvas')
+  grain.width = DOMINA_VHS_GRAIN_SIZE.width
+  grain.height = DOMINA_VHS_GRAIN_SIZE.height
+  Object.assign(grain.style, {
+    position: 'absolute',
+    inset: '0',
+    width: '100%',
+    height: '100%',
+    pointerEvents: 'none',
+    opacity: '0.018',
+    mixBlendMode: 'overlay',
+    imageRendering: 'pixelated',
+  })
+  veil.appendChild(grain)
+  // Banda del cambio testine, in basso.
+  const headSwitch = document.createElement('canvas')
+  headSwitch.width = DOMINA_VHS_GRAIN_SIZE.width
+  headSwitch.height = 6
+  Object.assign(headSwitch.style, {
+    position: 'absolute',
+    left: '0',
+    right: '0',
+    bottom: '0',
+    width: '100%',
+    height: '2.6%',
+    pointerEvents: 'none',
+    opacity: '0.12',
+    mixBlendMode: 'screen',
+    filter: 'blur(0.6px)',
+  })
+  veil.appendChild(headSwitch)
+  parent.appendChild(veil)
+
+  const grainCtx = grain.getContext('2d')
+  const headCtx = headSwitch.getContext('2d')
+  const grainImage = grainCtx?.createImageData(grain.width, grain.height) ?? null
+  const headImage = headCtx?.createImageData(headSwitch.width, headSwitch.height) ?? null
+  let lastGrainAt = -Infinity
+  let lastOpacity = ''
+
+  const refresh = () => {
+    if (grainCtx && grainImage) {
+      // Rumore a strisce orizzontali: ogni campione dura qualche pixel in
+      // larghezza, come il rumore di luminanza del nastro.
+      const data = grainImage.data
+      const width = grain.width
+      for (let y = 0; y < grain.height; y++) {
+        let v = Math.random() * 255
+        for (let x = 0; x < width; x++) {
+          if (Math.random() < 0.3) v = Math.random() * 255
+          const i = (y * width + x) * 4
+          data[i] = v
+          data[i + 1] = v
+          data[i + 2] = v
+          data[i + 3] = 255
+        }
+      }
+      grainCtx.putImageData(grainImage, 0, 0)
+    }
+    if (headCtx && headImage) {
+      const data = headImage.data
+      for (let y = 0; y < headSwitch.height; y++) {
+        const shift = Math.floor(Math.random() * 12)
+        for (let x = 0; x < headSwitch.width; x++) {
+          const i = (y * headSwitch.width + x) * 4
+          const v = ((x + shift) % 9 < 2 ? 200 : 40) + Math.random() * 55
+          data[i] = v
+          data[i + 1] = v * 0.92
+          data[i + 2] = v
+          data[i + 3] = 255
+        }
+      }
+      headCtx.putImageData(headImage, 0, 0)
+    }
+  }
+  refresh()
+
+  return {
+    update(opacity, musical, now, lowPowerMode) {
+      const value = Math.max(0, Math.min(1, opacity)).toFixed(3)
+      if (value !== lastOpacity) {
+        veil.style.opacity = value
+        lastOpacity = value
+      }
+      if (!musical || Number(value) <= 0.001) return
+      const interval = lowPowerMode ? DOMINA_VHS_GRAIN_LOW_POWER_MS : DOMINA_VHS_GRAIN_MS
+      if (now - lastGrainAt < interval) return
+      lastGrainAt = now
+      refresh()
+    },
+    destroy() {
+      veil.remove()
+    },
+  }
+}
+
 export function createDominaTrack(
   parent: HTMLElement,
   library: DominaPhotoLibrary,
@@ -459,6 +605,7 @@ export function createDominaTrack(
     background: '#050304',
   })
   parent.appendChild(layer)
+  const vhs = createDominaVhsVeil(parent)
 
   type Slot = { host: BrainSceneRendererController; photo: DominaPhoto; scene: PsychedelScene }
   let current: Slot | null = null
@@ -476,6 +623,11 @@ export function createDominaTrack(
   let lastPerception: BrainBioPerceptionState | null = null
   let lastFilter = ''
   let sequence = 0
+  // Riaffioramento pieno entro la comparsa della prima foto (10–15 s), non
+  // al ritmo della connessione, che con quelle lunghe arrivava a ~28 s
+  // (disp. Capo Supremo 2026-11-28).
+  let entryElapsedMs = 0
+  let entryFadeMs: number | null = null
 
   const sourcesFor = (slot: () => Slot | null) => (): BrainRendererImageSource[] => {
     const active = slot()
@@ -561,6 +713,8 @@ export function createDominaTrack(
         return false
       }
       show(photo, beatDurationMs)
+      entryFadeMs = timing.transitionMs
+      entryElapsedMs = 0
       fetchNext()
       return true
     },
@@ -573,18 +727,28 @@ export function createDominaTrack(
       // in scena (brief §14). Nel ritorno la presa sul presente si allenta.
       const screenHeight = parent.clientHeight || window.innerHeight
       const maxBlur = (frame.lowPowerMode ? 18 : 30) * (screenHeight / 1080)
-      const view = dominaPerception(frame.emergence, maxBlur)
+      // Il riaffioramento non è mai più lento della comparsa della prima
+      // foto (10–15 s): opacità, nitidezza e colore pieni entro quel tempo
+      // (disp. Capo Supremo 2026-11-28, «si deve vedere prima e più
+      // nettamente»). Il tempo dell'ingresso scorre come il riaffioramento.
+      entryElapsedMs += dt
+      const entryProgress = entryFadeMs === null ? 0 : Math.min(1, entryElapsedMs / Math.max(1, entryFadeMs))
+      const view = dominaPerception(Math.max(frame.emergence, entryProgress), maxBlur)
       const presence = Math.max(0, Math.min(1, frame.presence))
-      const blur = view.blurPx + (1 - presence) * maxBlur * 0.6
+      // Ripresa VHS leggera (disp. Capo Supremo 2026-11-28): un minimo di
+      // morbidezza anche a fuoco pieno, colore un poco slavato e caldo.
+      const blur = Math.max(DOMINA_VHS_MIN_BLUR * (screenHeight / 1080), view.blurPx + (1 - presence) * maxBlur * 0.6)
       const filter =
         `blur(${(Math.round(blur * 4) / 4).toFixed(2)}px) ` +
-        `saturate(${view.saturation.toFixed(3)}) contrast(${view.contrast.toFixed(3)}) ` +
-        `brightness(${view.brightness.toFixed(3)})`
+        `saturate(${(view.saturation * DOMINA_VHS_SATURATION).toFixed(3)}) contrast(${view.contrast.toFixed(3)}) ` +
+        `brightness(${view.brightness.toFixed(3)}) ${DOMINA_VHS_TONE}`
       if (filter !== lastFilter) {
         layer.style.filter = filter
         lastFilter = filter
       }
-      layer.style.opacity = (view.opacity * presence).toFixed(3)
+      const photoOpacity = view.opacity
+      layer.style.opacity = (photoOpacity * presence).toFixed(3)
+      vhs.update(photoOpacity * presence, frame.rhythm.active === true, frame.now, frame.lowPowerMode)
 
       const rhythm = frame.rhythm
       // Come i fotogrammi delle storie: il tempo del fotogramma scorre solo
@@ -643,6 +807,7 @@ export function createDominaTrack(
       previousPhoto = null
       library.clear()
       layer.remove()
+      vhs.destroy()
     },
   }
 }

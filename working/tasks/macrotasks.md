@@ -108,6 +108,37 @@ Questo file traccia le macro-funzionalità ed i moduli principali del progetto *
 
 ## 🟡 Macrotask In Corso (Attivi)
 
+### `MACRO-057`: BRAIN VOICE — METAMORPHOSIS
+- **Descrizione**: la voce reale dal microfono trasformata dallo stato
+  percettivo di Brain (CORPO, MATERIA, SPAZIO), modulo autonomo nella
+  Control Window con ON/OFF manuale, microfono e uscita indipendenti.
+- **Stato**: 🟡 IN PROGRESS — V1 consegnata (2026-11-30), misura di
+  latenza reale, verifica routing e collaudo aperti.
+- **Brief**: `team/briefs/brief-brain-voice-2026-11-30.md`,
+  `team/briefs/nota-vicario-brain-voice-2026-11-30.md`
+- **Piano di Lavoro**: `working/plans/piano-072-brain-voice.md`
+
+### `MACRO-056`: VIAGGIO NELLE ONDE GRAVITAZIONALI
+- **Descrizione**: nuovo algoritmo del Morphing (Three.js): un campo
+  ondulatorio che è lo spazio attraversato, con strozzatura centrale, due ali,
+  tre scale temporali e sei configurazioni continue (cinque del brief + una
+  dalla foto). Colori dalle impostazioni. In sessione: Liquid Morphing
+  disattivato con onore (non cancellato).
+- **Stato**: 🟡 IN PROGRESS — V1 consegnata (2026-11-28), collaudo aperto.
+- **Brief**: `team/briefs/brief-onde-gravitazionali-2026-11-28.md`,
+  `team/briefs/nota-vicario-onde-gravitazionali-2026-11-28.md`
+- **Piano di Lavoro**: `working/plans/piano-071-onde-gravitazionali.md`
+
+### `MACRO-055`: ENTITÀ
+- **Descrizione**: nuovo algoritmo del Morphing (Three.js). Da una a tre
+  entità energetiche il cui corpo è un reticolo 3D di punti luminosi; si
+  muovono attraverso la propria metamorfosi, con energia finita ed
+  estensione fra il 40% e il 180%.
+- **Stato**: 🟡 IN PROGRESS — V1 consegnata (2026-11-28), collaudo aperto.
+- **Brief**: `team/briefs/brief-entita-2026-11-28.md`,
+  `team/briefs/nota-vicario-entita-2026-11-28.md`
+- **Piano di Lavoro**: `working/plans/piano-070-entita.md`
+
 ### `MACRO-054`: DUST VEIL
 - **Descrizione**: nuovo algoritmo del Morphing — materia granulare-luminosa
   in masse oblique sul nero, quattro stati continui, quattro varianti.

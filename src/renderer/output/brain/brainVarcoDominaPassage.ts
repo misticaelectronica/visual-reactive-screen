@@ -52,6 +52,8 @@ export type TunnelParams = {
   progress: number
   exposure: number
   audio: PassageAudio
+  // Glitch che maschera i rallentamenti dei frame (0..1); assente = nessuno.
+  glitch?: number
 }
 
 export type DominaPassage = {
@@ -75,6 +77,11 @@ const TUNNEL_FAR = 3_200
 // Velocità di punta (unità/s): la crociera della rete è 150, qui ~45×.
 const TUNNEL_TOP_SPEED = 7_000
 const GLITCH_RESEED_MS = 70
+// Fasce del tunnel ridisegnate spostate quando i frame rallentano
+// (disp. Capo Supremo 2026-11-28: «ogni tanto il varco rallenta, puoi
+// glitchare anche lì»): stesso linguaggio delle fasce dello stage.
+const TUNNEL_GLITCH_BANDS = 6
+const TUNNEL_GLITCH_MAX_SHIFT_PX = 90
 const ACCRETION_PARTICLES = 2_400
 const ACCRETION_PARTICLES_LOW_POWER = 1_200
 // In unità di mondo: orizzonte del buco nero dello stage (110).
@@ -229,6 +236,7 @@ export function createDominaPassage(renderer: THREE.WebGLRenderer, lowPowerMode:
   const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   let seed = 0
   let seedAt = 0
+  const tunnelGlitchSize = new THREE.Vector2()
 
   // --- Tunnel ---------------------------------------------------------------
   const count = lowPowerMode ? TUNNEL_PARTICLES_LOW_POWER : TUNNEL_PARTICLES
@@ -455,7 +463,36 @@ export function createDominaPassage(renderer: THREE.WebGLRenderer, lowPowerMode:
       renderer.setClearColor(tunnelBackground, 1)
       renderer.setRenderTarget(null)
       renderer.render(tunnelScene, tunnelCamera)
-      void now
+      const glitch = params.glitch ?? 0
+      if (glitch < 0.02) return
+      if (now - seedAt >= GLITCH_RESEED_MS) {
+        seed = (seed + 1) % 997
+        seedAt = now
+      }
+      const size = renderer.getSize(tunnelGlitchSize)
+      const width = size.x
+      const height = size.y
+      const unit = (n: number) => {
+        const v = Math.sin(n * 12.9898) * 43758.5453
+        return v - Math.floor(v)
+      }
+      const autoClear = renderer.autoClear
+      renderer.autoClear = false
+      renderer.setScissorTest(true)
+      let y = 0
+      for (let band = 0; band < TUNNEL_GLITCH_BANDS && y < height; band++) {
+        const bandHeight = Math.max(8, Math.round(height * (0.04 + unit(seed * 31 + band) * 0.16)))
+        y += Math.round(height * unit(seed * 17 + band * 3) * 0.12)
+        const shift = (unit(seed * 13 + band * 7) - 0.5) * 2 * TUNNEL_GLITCH_MAX_SHIFT_PX * glitch
+        renderer.setScissor(0, y, width, bandHeight)
+        renderer.setViewport(shift, 0, width, height)
+        renderer.clear()
+        renderer.render(tunnelScene, tunnelCamera)
+        y += bandHeight
+      }
+      renderer.setScissorTest(false)
+      renderer.setViewport(0, 0, width, height)
+      renderer.autoClear = autoClear
     },
 
     resize(width, height) {

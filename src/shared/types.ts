@@ -2,7 +2,7 @@ import type { DreamImageArchiveEntry } from './brain/dreamRevisionCycle'
 
 export type BandKey = 'low' | 'lowMid' | 'mid' | 'high'
 
-export type MorphingAlgorithm = 'liquid' | 'oniric' | 'psy-hyp' | '2001' | 'black-panel-reveal' | 'fluid-lattice' | 'dust-veil'
+export type MorphingAlgorithm = 'liquid' | 'oniric' | 'psy-hyp' | '2001' | 'black-panel-reveal' | 'fluid-lattice' | 'dust-veil' | 'entita' | 'onde-gravitazionali'
 export type FlashMode = 'high' | 'mid' | 'low' | 'off'
 export type MotionProfile = 'dub' | 'techno' | 'ambient'
 
@@ -56,6 +56,10 @@ export const MORPHING_ALGORITHMS: MorphingAlgorithm[] = [
   'fluid-lattice',
   // DUST VEIL (PIANO-069).
   'dust-veil',
+  // ENTITÀ (PIANO-070).
+  'entita',
+  // VIAGGIO NELLE ONDE GRAVITAZIONALI (PIANO-071).
+  'onde-gravitazionali',
 ]
 
 /** Preset unico delle grammatiche V1: la materia viene dai colori correnti. */
@@ -90,15 +94,26 @@ export function isMorphingAlgorithm(value: unknown): value is MorphingAlgorithm 
 }
 
 /**
- * Algoritmi morphing disattivati per disposizione del Capo Supremo
- * (2026-11-28: «Morphing Algoritmo 2001 da disattivare non togliere»).
+ * Algoritmi morphing disattivati per disposizione del Capo Supremo.
  * Codice, preset e transizioni restano; per riattivare basta togliere l'id
  * da questo elenco.
+ * - `2001` (2026-11-28: «Morphing Algoritmo 2001 da disattivare non togliere»).
+ * - `liquid` (2026-11-28): Liquid Morphing, il primo morphing di Mistica
+ *   Electronica, disattivato con onore e con gratitudine per il grande
+ *   servizio reso: «disattiviamolo via opzione, senza cancellarlo».
  */
-export const DISABLED_MORPHING_ALGORITHMS: readonly MorphingAlgorithm[] = ['2001']
+export const DISABLED_MORPHING_ALGORITHMS: readonly MorphingAlgorithm[] = ['2001', 'liquid']
 
 export function isMorphingAlgorithmEnabled(algorithm: MorphingAlgorithm): boolean {
   return !DISABLED_MORPHING_ALGORITHMS.includes(algorithm)
+}
+
+/**
+ * Ripiego per un algoritmo disattivato o non valido: il primo attivo
+ * dell'elenco (oggi Oniric, che condivide le famiglie di preset di Liquid).
+ */
+export function fallbackMorphingAlgorithm(): MorphingAlgorithm {
+  return MORPHING_ALGORITHMS.find(isMorphingAlgorithmEnabled) ?? 'oniric'
 }
 
 export function isFlashMode(value: unknown): value is FlashMode {
@@ -241,6 +256,54 @@ export interface AppSettings {
   publicSessionFormUrl: string
   /** URL del CSV pubblicato del Google Sheet collegato al Form. */
   publicSessionCsvUrl: string
+  /**
+   * BRAIN VOICE (PIANO-072): microfono della voce, indipendente
+   * dall'ingresso musicale. Memorizzato, ma la voce parte sempre spenta.
+   */
+  voiceInputDeviceId: string | null
+  /** Uscita della voce elaborata; `null` = uscita di sistema. */
+  voiceOutputDeviceId: string | null
+  /** Gain del microfono in dB, −24…+24. */
+  voiceInputGainDb: number
+  /** Volume della voce elaborata, 0…1. */
+  voiceOutputVolume: number
+  /** VOICE INTENSITY: 0 natura originale, 1 grammatica piena. */
+  voiceIntensity: number
+  /**
+   * Carattere della voce: `metamorphosis` (grammatica approvata) o
+   * `profonda` (disposizione del Capo Supremo 2026-11-30: voce bassa e
+   * distorsioni forti).
+   */
+  voiceCharacter: 'metamorphosis' | 'profonda' | 'aliena'
+}
+
+/**
+ * BRAIN VOICE (PIANO-072): stato percettivo già calcolato dall'Output,
+ * inoltrato in sola lettura alla Control Window. Nessun segnale nuovo:
+ * `musicPresent` è la negazione di `silenceAuthorized` della baseline.
+ */
+export type BrainVoicePerceptionPayload = {
+  regime: 'unresolved' | 'pressurized' | 'decompression' | 'respiro-alto' | 'respiro-profondo'
+  perceptualPressure: number
+  persistence: number
+  change: number
+  residual: number
+  pressureTrend: 'rising' | 'stable' | 'falling'
+  musicPresent: boolean
+}
+
+/**
+ * BRAIN VOICE: ritmo già proiettato dal clock dell'Output, inoltrato in sola
+ * lettura a ~50 Hz (disposizione del Capo Supremo 2026-11-30: il ritmo
+ * comanda nota, timbro e velocità della voce aliena).
+ */
+export type BrainVoiceRhythmPayload = {
+  active: boolean
+  beatIndex: number
+  beatPhase: number
+  beatPulse: number
+  kickEnvelope: number
+  beatDurationMs: number
 }
 
 export interface DisplayInfo {
@@ -326,6 +389,8 @@ export const IPC_CHANNELS = {
   readDominaImage: 'fx:read-domina-image',
   /** Control/output → main: una pressione di `D` (senza autorepeat). */
   dominaKey: 'fx:domina-key',
+  /** Control → main: pulsante VARCO DOMINA in console, un comando già intero. */
+  dominaButton: 'fx:domina-button',
   /** Main → output: doppio `D` riconosciuto, un solo evento. */
   dominaToggle: 'fx:domina-toggle',
   writeBrainPhrasesFile: 'fx:write-brain-phrases-file',
@@ -357,6 +422,14 @@ export const IPC_CHANNELS = {
   dmxProducer: 'fx:dmx-producer',
   /** Main → control: inoltro al controller DMX. */
   dmxProducerPush: 'fx:dmx-producer-push',
+  /** Output → main: stato percettivo per BRAIN VOICE (PIANO-072). */
+  bioPerception: 'fx:bio-perception',
+  /** Main → control: inoltro dello stato percettivo a BRAIN VOICE. */
+  bioPerceptionPush: 'fx:bio-perception-push',
+  /** Output → main: ritmo proiettato per BRAIN VOICE. */
+  voiceRhythm: 'fx:voice-rhythm',
+  /** Main → control: inoltro del ritmo a BRAIN VOICE. */
+  voiceRhythmPush: 'fx:voice-rhythm-push',
 } as const
 
 export type BrainConfigFileName = 'brainPhrases.txt' | 'brainRendering.json'
@@ -594,11 +667,17 @@ export type PublicSessionStatus = {
 export interface ControlApi {
   /** VARCO DOMINA (PIANO-067): pressione di `D` con il fuoco su Control. */
   dominaKey?: () => void
+  /** VARCO DOMINA: pulsante in console, entra/esce con un clic. */
+  dominaButton?: () => void
   dmxOpen: (kind: DmxInterface) => Promise<{ ok: boolean; error?: string }>
   dmxSend: (universe: Uint8Array) => Promise<{ ok: boolean; error?: string }>
   dmxClose: () => Promise<void>
   dmxCaptureScreen: () => Promise<Uint8Array | null>
   onDmxProducer: (cb: (command: DmxProducerCommand) => void) => () => void
+  /** BRAIN VOICE: stato percettivo inoltrato dall'Output. */
+  onBioPerception?: (cb: (payload: BrainVoicePerceptionPayload) => void) => () => void
+  /** BRAIN VOICE: ritmo inoltrato dall'Output. */
+  onVoiceRhythm?: (cb: (payload: BrainVoiceRhythmPayload) => void) => () => void
   getDisplays: () => Promise<DisplayInfo[]>
   openOutput: (displayId: number) => Promise<{ ok: boolean; error?: string }>
   closeOutput: () => Promise<void>
@@ -616,6 +695,10 @@ export interface ControlApi {
 
 export interface OutputApi {
   sendDmxColors: (command: DmxProducerCommand) => void
+  /** BRAIN VOICE: invio in sola lettura dello stato percettivo. */
+  sendBioPerception?: (payload: BrainVoicePerceptionPayload) => void
+  /** BRAIN VOICE: invio in sola lettura del ritmo proiettato. */
+  sendVoiceRhythm?: (payload: BrainVoiceRhythmPayload) => void
   onVisualState: (cb: (state: VisualStatePayload) => void) => () => void
   sendVisualStateAck: (sequenceNumber?: number) => void
   notifyVisualStateReady: () => void

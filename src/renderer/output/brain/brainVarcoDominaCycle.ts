@@ -62,11 +62,10 @@ export function dominaPassageDurationMs(): number {
 
 // --- Destinazione temporale (brief §9, nota §13) --------------------------
 
-// SOSPESA (nota del Vicario «Nuove grammatiche di morphing» 2026-11-28, §2):
-// la data in sovrimpressione non si mostra più. Calendario e formato restano
-// nel codice, non cancellati; il recupero richiede una decisione del Capo
-// Supremo e consiste nel riportare questo valore a `false`.
-export const DOMINA_DATE_OVERLAY_SUSPENDED = true
+// Sospesa dalla nota del Vicario «Nuove grammatiche di morphing»
+// (2026-11-28, §2), RIPRISTINATA dal Capo Supremo lo stesso giorno: la data
+// VHS torna in basso a sinistra dentro DOMINA (a destra nel tunnel).
+export const DOMINA_DATE_OVERLAY_SUSPENDED = false
 
 export const DOMINA_YEARS = [1997, 1998, 1999, 2000, 2001] as const
 
@@ -101,8 +100,9 @@ export function formatDominaDate(date: DominaDate): string {
 
 // --- Connessione (disp. Capo Supremo 2026-11-28) --------------------------
 
-export const DOMINA_CONNECTION_MIN_S = 20
-export const DOMINA_CONNECTION_MAX_S = 45
+// +30 s su entrambi gli estremi (disp. Capo Supremo 2026-11-28; prima 20–45).
+export const DOMINA_CONNECTION_MIN_S = 50
+export const DOMINA_CONNECTION_MAX_S = 75
 // Quota della connessione occupata dal riaffioramento.
 export const DOMINA_EMERGENCE_SHARE = 0.75
 
@@ -134,14 +134,15 @@ const smoothstep = (edge0: number, edge1: number, value: number) => {
 // un movimento globale della foto richiede un'autorizzazione Visual (nota §4).
 export function dominaPerception(progress: number, maxBlurPx: number): DominaPerception {
   const p = Math.max(0, Math.min(1, progress))
-  const clarity = smoothstep(0, 0.92, p)
+  // Foto piena e nitida già a metà del tratto (disp. Capo Supremo
+  // 2026-11-28: «si deve vedere bene il raster»).
+  const clarity = smoothstep(0, 0.7, p)
   return {
-    opacity: 0.05 + 0.95 * smoothstep(0, 0.82, p),
+    opacity: 0.05 + 0.95 * smoothstep(0, 0.6, p),
     blurPx: maxBlurPx * (1 - clarity) ** 1.4,
-    // Colori leggibili fra 10 e 25 s (p 0,2–0,5), pieni verso la fine.
-    saturation: 0.12 + 0.88 * smoothstep(0.12, 0.78, p),
-    contrast: 0.5 + 0.5 * smoothstep(0.05, 0.85, p),
-    brightness: 0.62 + 0.38 * smoothstep(0, 0.7, p),
+    saturation: 0.12 + 0.88 * smoothstep(0.08, 0.6, p),
+    contrast: 0.5 + 0.5 * smoothstep(0.04, 0.62, p),
+    brightness: 0.62 + 0.38 * smoothstep(0, 0.55, p),
   }
 }
 
@@ -300,3 +301,22 @@ export function createDominaCycle(random: () => number = Math.random): DominaCyc
     },
   }
 }
+
+// --- Comparsa delle foto in DOMINA (disp. Capo Supremo 2026-11-28) --------
+//
+// Il tempo in cui una foto arriva all'opacità piena: casuale fra 10 e 15 s
+// (prima 6–9 s, come i fotogrammi delle storie), a battiti interi perché il
+// cambio resti sul ritmo, mai sotto i 10 né sopra i 15.
+export const DOMINA_PHOTO_TRANSITION_MIN_MS = 10_000
+export const DOMINA_PHOTO_TRANSITION_MAX_MS = 15_000
+
+export function pickDominaPhotoTransitionMs(beatDurationMs: number, random: () => number = Math.random): number {
+  const beat = Math.max(260, Math.min(1_200, beatDurationMs))
+  const target = DOMINA_PHOTO_TRANSITION_MIN_MS
+    + random() * (DOMINA_PHOTO_TRANSITION_MAX_MS - DOMINA_PHOTO_TRANSITION_MIN_MS)
+  const minBeats = Math.ceil(DOMINA_PHOTO_TRANSITION_MIN_MS / beat)
+  const maxBeats = Math.floor(DOMINA_PHOTO_TRANSITION_MAX_MS / beat)
+  const beats = Math.max(minBeats, Math.min(maxBeats, Math.round(target / beat)))
+  return beats * beat
+}
+

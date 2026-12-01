@@ -645,8 +645,10 @@ function generateShapePoints(
         const branch = Math.floor(u * 7)
         const local = (u * 7) % 1
         const spread = (branch - 3) * 0.10 * (0.25 + local)
+        // Niente onde verticali (disp. Capo Supremo 2026-11-28): i rami
+        // divergono dritti, con una lieve deviazione fissa per ramo.
         point = {
-          x: spread + Math.sin(local * Math.PI * 3.5 + branch + seed) * 0.09,
+          x: spread + (seededUnit(seed, branch) - 0.5) * 0.06 * local,
           y: 0.82 - local * 1.55 + branch * 0.015,
           alpha: 0.60 + local * 0.25,
           weight: 0.5,
@@ -655,7 +657,8 @@ function generateShapePoints(
       }
       case 'sentiero': {
         point = {
-          x: -0.46 + u * 0.94 + Math.sin(u * Math.PI * 2.4 + seed) * 0.13,
+          // Una sola curva morbida, non un'onda che sale.
+          x: -0.46 + u * 0.94 + Math.sin(u * Math.PI) * 0.13 * (seededUnit(seed, 3) < 0.5 ? -1 : 1),
           y: 0.78 - u * 1.42,
           alpha: 1 - u * 0.55,
           weight: 0.55,
@@ -728,8 +731,13 @@ function generateShapePoints(
         break
       }
       case 'frattura': {
+        // Crepa irregolare a pochi spigoli invece di una sinusoide verticale.
+        const knot = Math.floor(u * 6)
+        const knotU = u * 6 - knot
+        const knotA = (seededUnit(seed, knot) - 0.5) * 0.16
+        const knotB = (seededUnit(seed, knot + 1) - 0.5) * 0.16
         point = {
-          x: Math.sin(u * Math.PI * 8 + seed) * 0.12 + Math.sin(u * Math.PI * 2) * 0.08,
+          x: lerp(knotA, knotB, knotU),
           y: 0.78 - u * 1.56,
           alpha: 0.75,
           weight: 0.45,
@@ -1213,33 +1221,8 @@ function drawCoreDetails(
     ctx.restore()
   }
 
-  if (kind === 'branching' || kind === 'path' || kind === 'fracture') {
-    ctx.save()
-    ctx.globalCompositeOperation = 'screen'
-    ctx.strokeStyle = rgba(kind === 'fracture' ? colors.flash : colors.intensity, guideAlpha)
-    ctx.lineWidth = Math.max(1.2, scale * (kind === 'fracture' ? 0.012 : 0.007))
-    ctx.lineCap = 'round'
-    ctx.beginPath()
-    ctx.moveTo(0, scale * 0.58)
-    for (let i = 1; i <= 8; i++) {
-      const u = i / 8
-      ctx.lineTo(
-        Math.sin(u * Math.PI * 4 + seed) * scale * (kind === 'path' ? 0.16 : 0.08),
-        scale * (0.58 - u * 1.12),
-      )
-    }
-    ctx.stroke()
-    if (kind === 'branching') {
-      for (let i = 0; i < 5; i++) {
-        const y = scale * (0.32 - i * 0.17)
-        ctx.beginPath()
-        ctx.moveTo(0, y)
-        ctx.lineTo((i % 2 === 0 ? -1 : 1) * scale * (0.18 + i * 0.03), y - scale * 0.12)
-        ctx.stroke()
-      }
-    }
-    ctx.restore()
-  }
+  // Ramificata, percorso e frattura non hanno più la guida verticale a
+  // zig-zag al centro (disp. Capo Supremo 2026-11-28: via le onde verticali).
 
   if (kind === 'angular' || kind === 'conduit') {
     ctx.save()

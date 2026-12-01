@@ -78,6 +78,7 @@ import {
   DOMINA_DATE_OVERLAY_SUSPENDED,
   DOMINA_PASSAGE_PHASES,
   createDominaCycle,
+  pickDominaPhotoTransitionMs,
   type DominaPhase,
 } from './brainVarcoDominaCycle'
 
@@ -2860,10 +2861,32 @@ export function createBrainController(
     bandTransients: SILENT_BANDS,
   }
 
+  // Renderer in DOMINA come nella storia (disp. Capo Supremo 2026-11-28):
+  // ogni quattro foto sono una storia di quattro fotogrammi; fra una foto e
+  // l'altra il selettore avanza come fra i fotogrammi, a ogni quarta foto
+  // riparte un mazzo nuovo.
+  const dominaStoryId = (index: number) => `domina:${dominaEntryCount}:${Math.floor(index / 4)}`
+  const advanceDominaRenderer = (index: number) => {
+    const settings = latestPayload?.settings
+    if (index === 0) return
+    if (index % 4 === 0) {
+      brainRendererSelector.beginStory(dominaStoryId(index), settings)
+    } else if (settings?.brainRendererMode === 'story-cycle') {
+      brainRendererSelector.advanceStoryRenderer(dominaStoryId(index), settings, performance.now())
+    }
+    if (settings) {
+      brainLog('domina', 'renderer della foto', {
+        index,
+        rendererId: brainRendererSelector.resolve(settings, performance.now()),
+      })
+    }
+  }
+
   const createDominaPhotoTrack = (): DominaTrack =>
     createDominaTrack(root, dominaLibrary, {
-      createHost: (container, scene, photo, getImageSources, index) =>
-        createBrainRendererHost(
+      createHost: (container, scene, photo, getImageSources, index) => {
+        advanceDominaRenderer(index)
+        return createBrainRendererHost(
           container,
           brainRendererRegistry,
           {
@@ -2890,9 +2913,14 @@ export function createBrainController(
           (id, settings, now) => brainRendererSelector.reportRendererFailure(id, settings, now),
           getBioRegime,
           () => brainRendererSelector.eligibleRenderers(),
-        ),
-      frameTiming: (beatDurationMs, pattern) =>
-        calculateBrainFrameTiming(beatDurationMs, getBrainRenderingConfig().timing.frameDurationMs, pattern, false),
+        )
+      },
+      frameTiming: (beatDurationMs, pattern) => {
+        const base = calculateBrainFrameTiming(beatDurationMs, getBrainRenderingConfig().timing.frameDurationMs, pattern, false)
+        // Foto di DOMINA: comparsa più lunga, casuale 10–15 s.
+        const transitionMs = pickDominaPhotoTransitionMs(beatDurationMs)
+        return { ...base, transitionMs, totalMs: Math.max(base.totalMs, transitionMs + base.holdMs) }
+      },
       pickPattern: (previous) => selectBrainFrameMorphPattern(previous),
       smootherstep,
     })
@@ -2948,7 +2976,7 @@ export function createBrainController(
     if (phase === 'emergence') {
       constellationStage.endVarco()
       currentFrameRenderMode = undefined
-      brainRendererSelector.beginStory(`domina:${dominaEntryCount}`, latestPayload?.settings)
+      brainRendererSelector.beginStory(dominaStoryId(0), latestPayload?.settings)
       const track = createDominaPhotoTrack()
       dominaTrack = track
       brainLog('domina', 'inizio riaffioramento', { photos: dominaLibrary.size() })

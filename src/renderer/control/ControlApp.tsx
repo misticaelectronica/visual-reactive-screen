@@ -22,6 +22,8 @@ import { SafetyControls } from './components/SafetyControls'
 import { PublicSessionPanel } from './components/PublicSessionPanel'
 import { COLOR_PRESETS, PresetsSelector } from './components/PresetsSelector'
 import { useAudioAnalyzer } from './hooks/useAudioAnalyzer'
+import { useBrainVoice } from './voice/useBrainVoice'
+import { BrainVoicePanel } from './voice/BrainVoicePanel'
 import { useDisplays } from './hooks/useDisplays'
 import { useSettingsPersistence } from './hooks/useSettings'
 import { isDominaKey } from '@shared/varcoDominaKey'
@@ -98,6 +100,11 @@ export function ControlApp() {
   const colorRotationTimerRef = useRef<number | null>(null)
   const morphingRotationTimerRef = useRef<number | null>(null)
   const nextNoMorphingDueAtRef = useRef(0)
+  // Ultime impostazioni rese: la rotazione morphing le legge da qui, così il
+  // suo effetto non si riavvia (e non ruota di nuovo subito) a ogni cambio
+  // di algoritmo che lei stessa produce.
+  const settingsRef = useRef(settings)
+  settingsRef.current = settings
   const visStateRef = useRef(createInitialVisualEngineState())
   const telemetrySequenceRef = useRef(0)
   const lastMovingRef = useRef<BandEnergies>({
@@ -118,6 +125,10 @@ export function ControlApp() {
 
   const audioRef = useRef(audio)
   audioRef.current = audio
+
+  // BRAIN VOICE (PIANO-072): modulo autonomo, consuma lo stato percettivo
+  // dell'Output; non tocca l'analisi audio né il loop visuale.
+  const voice = useBrainVoice(settings, api)
 
   const patchSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((s) => ({ ...s, ...patch }))
@@ -317,29 +328,32 @@ export function ControlApp() {
       nextNoMorphingDueAtRef.current = now + randomBetween(NO_MORPHING_MIN_INTERVAL_MS, NO_MORPHING_MAX_INTERVAL_MS)
     }
 
-    const scheduleMorphingRotation = (isFirstRun: boolean = false) => {
-      const delay = isFirstRun ? 0 : morphingRotationDelay(settings.useMorphing, settings.morphingAlgorithm)
+    // Prima versione: le dipendenze dell'effetto includevano algoritmo e
+    // `useMorphing`, quindi ogni rotazione riavviava l'effetto e la prima
+    // rotazione del riavvio partiva senza attesa: cambi a catena e «No
+    // Morphing» che durava un istante. Ora l'attesa successiva si calcola
+    // dal candidato appena scelto.
+    const scheduleMorphingRotation = (delay: number) => {
       morphingRotationTimerRef.current = window.setTimeout(() => {
-        setSettings((current) => {
-          if (!current.dynamicMorphingRotationEnabled) return current
-          const nowInner = Date.now()
-          const forceNoMorphing = nowInner >= nextNoMorphingDueAtRef.current
-          const candidate = pickMorphingRotationCandidate(
-            morphingRotationCandidateFromSettings(current),
-            forceNoMorphing,
-          )
+        const current = settingsRef.current
+        if (!current.dynamicMorphingRotationEnabled) return
+        const nowInner = Date.now()
+        const forceNoMorphing = nowInner >= nextNoMorphingDueAtRef.current
+        const candidate = pickMorphingRotationCandidate(
+          morphingRotationCandidateFromSettings(current),
+          forceNoMorphing,
+        )
+        if (candidate.algorithm === 'none') {
+          nextNoMorphingDueAtRef.current =
+            nowInner + randomBetween(NO_MORPHING_MIN_INTERVAL_MS, NO_MORPHING_MAX_INTERVAL_MS)
+        }
+        setSettings((latest) => {
+          if (!latest.dynamicMorphingRotationEnabled) return latest
           if (candidate.algorithm === 'none') {
-            nextNoMorphingDueAtRef.current =
-              nowInner + randomBetween(NO_MORPHING_MIN_INTERVAL_MS, NO_MORPHING_MAX_INTERVAL_MS)
-            return {
-              ...current,
-              useBrain: false,
-              useMorphing: false,
-            }
+            return { ...latest, useBrain: false, useMorphing: false }
           }
-
           return {
-            ...current,
+            ...latest,
             ...visibilityPatchForMorphing(candidate),
             useBrain: false,
             useMorphing: true,
@@ -347,11 +361,15 @@ export function ControlApp() {
             morphingPresetId: candidate.presetId ?? 'default',
           }
         })
-        scheduleMorphingRotation()
+        scheduleMorphingRotation(
+          candidate.algorithm === 'none'
+            ? morphingRotationDelay(false, current.morphingAlgorithm)
+            : morphingRotationDelay(true, candidate.algorithm),
+        )
       }, delay)
     }
 
-    scheduleMorphingRotation(true)
+    scheduleMorphingRotation(0)
     return () => {
       if (morphingRotationTimerRef.current) {
         window.clearTimeout(morphingRotationTimerRef.current)
@@ -360,8 +378,6 @@ export function ControlApp() {
     }
   }, [
     settings.dynamicMorphingRotationEnabled,
-    settings.morphingAlgorithm,
-    settings.useMorphing,
     settings.useBrain,
     settings.alternateBrainWithMorphing,
   ])
@@ -444,6 +460,14 @@ export function ControlApp() {
         <button type="button" onClick={() => void refreshDisplays()}>
           Aggiorna display
         </button>
+        <button
+          type="button"
+          onClick={() => api?.dominaButton?.()}
+          disabled={!outputOpen || !api?.dominaButton}
+          title="Entra in VARCO DOMINA o ne esce (come doppio D). Solo con Brain attivo."
+        >
+          Varco Domina
+        </button>
       </section>
 
       {status ? <p className="status">{status}</p> : null}
@@ -475,6 +499,13 @@ export function ControlApp() {
         <h2>Metriche banda</h2>
         <BandMeters meters={audio.meters} thresholds={thresholdPreview} />
       </section>
+
+      <BrainVoicePanel
+        settings={settings}
+        onChange={patchSettings}
+        view={voice.view}
+        onToggle={voice.toggle}
+      />
 
       <VisualControls settings={settings} onChange={patchSettings} />
       <PresetsSelector settings={settings} onApplyPreset={applyPresetSettings} onChangeSettings={patchSettings} />

@@ -1,5 +1,100 @@
 # Storico delle Sessioni di Lavoro (`session-history.md`)
 
+## SESSION-2026-11-30-PIANO-072-BRAIN-VOICE
+
+- Obiettivo: brief Audio `AUDIO-VOICE-001` e nota del Vicario → BRAIN
+  VOICE — METAMORPHOSIS.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Ricognizione: lo stato percettivo vive nell'Output; il silenzio reale è
+  già riconosciuto (`silenceAuthorized`) e viene riusato. Trasporto sullo
+  schema del producer DMX.
+- Modulo `src/renderer/control/voice/` (grammatica, motore, hook,
+  pannello); invio in sola lettura dall'Output; impostazioni della voce.
+- Decisioni dichiarate: CORPO con filtri risonanti (non formant shifting
+  reale), protezione d'uscita con waveshaper (il compressore di Chromium
+  ha lookahead), uscita della voce selezionabile contro la ricorsione.
+- Misura: Chromium dichiara 5,8 ms di buffer + 22–28 ms d'uscita sul Mac di
+  sviluppo; 5–10 ms non raggiungibili con l'uscita interna.
+- 1044 test verdi, typecheck, lint. Stato finale: loopback, routing in sala
+  e collaudo aperti.
+- **Primo riscontro del Capo Supremo: voce muta** con «Microfono esterno».
+  Causa verificata col microfono reale (segnale presente fino all'ultimo
+  stadio, gate fermo a 0): in Electron 33 `param.value = …` seguito da
+  `setTargetAtTime` lascia il parametro fermo. Bloccava anche la
+  metamorfosi. Corretto con `setValueAtTime`; riprova reale: segnale in
+  uscita, parametri che seguono la forma.
+- Disposizione del Capo Supremo «non deve fischiare»: anti-larsen
+  (`brainVoiceFeedback.ts`, 5 test): picco stretto fermo ≥ 250 ms → notch
+  −24 dB, Q 24, sei a rotazione, prima di CORPO. Spia CLIP che distingue
+  microfono (prima dell'app) e gain. Prova reale: uscita NS4FX aperta,
+  latenza stimata 21,7 ms; clip già nel microfono con ingresso macOS
+  all'83%.
+- Disposizione del Capo Supremo: «distorsioni potentissime, voce di Amanda
+  Lear». Nuovo carattere `profonda` (selettore «Carattere»): pitch −5
+  semitoni con pitch shifter a due linee di ritardo (≈ 30 ms in più, solo
+  con pitch attivo), formanti −1,5, saturazione tanh fino a ~+30 dB con
+  gate nelle pause, ring fino al 50%; la pressione spinge la distorsione.
+  Supera per decisione del Capo Supremo pitch 0, ring ≤ 25% e niente
+  saturazione della nota del Vicario. Timbro, non clonazione di una voce.
+  Misura: 440 → 331 Hz (atteso 329,6); a drive 0,9 terza armonica −10 dB.
+- Isolamento vocale di macOS: vale per tutto il processo e toglieva la
+  musica all'analisi. Proposta «Pulizia voce» per traccia **ritirata su
+  richiesta del Capo Supremo** («non voglio sovraingegnerizzare»): contro il
+  clip si abbassa l'ingresso di macOS.
+- Disposizione del Capo Supremo: «voce da alien robotica spaziale
+  profonda, metti altra opzione». Terzo carattere `aliena`: pitch −7 st,
+  formanti più bassi, ring fino al 70% con portante 70–110 Hz (robotica),
+  spazio largo (code ≥ 3 s), distorsione media; stessi blocchi del motore.
+  Misura: 440 → 296 Hz (atteso 293,7).
+- Riscontro del Capo Supremo: «non è robotica, non è spaziale, dacci di
+  flanger», «sembra una voce camuffata da servizio giornalistico», «deve
+  andare a ritorno». Aliena rifatta: pitch −3 (−7 era la voce camuffata),
+  la voce pulita cede quando il metallo supera il 25% (ring fino al 90%,
+  portante 50–80 Hz), flanger stereo con feedback fino a 0,82, eco
+  ping-pong scura con ritorno fino a 0,75 che riemerge nelle pause.
+  «A ritorno» interpretato come feedback/rigenerazione degli effetti: da
+  confermare. Prova: uscita stereo, ritorni presenti dopo 1 s e calanti.
+- Riscontro del Capo Supremo: «troppo spaventosa perché troppo cupa,
+  cambia tonalità e intonazione; più presente e potente l'effetto del ritmo
+  su nota, tono e cambio di velocità». Aliena: pitch +4 (il pitch shifter
+  ora sale e scende), formanti chiari, portante 120–220 Hz, meno riverbero.
+  Ritmo dal clock dell'Output già proiettato (`fx:voice-rhythm`, ~50 Hz,
+  sola lettura; nessuna analisi nuova), modulo puro `brainVoiceRhythm.ts`
+  (6 test): figura di note per regime a ogni passo ritmico, kick sul
+  metallo, flanger a tempo, eco in croma puntata/semiminima. Supera per
+  decisione del Capo Supremo il brief §6 (transiente → pitch) e
+  l'esclusione di beat/kick dalla V1. Misura: +4 → 552 Hz (atteso 554),
+  nota +7 → 824 Hz (atteso 831).
+- Riscontro del Capo Supremo: «squillante, non lo deve essere: più verso il
+  caverno; deve dimenticarsi delle tonalità originali; modulazione tipo
+  autotune». Aliena: autotune duro — stima della fondamentale del microfono
+  (`brainVoicePitch.ts`, YIN ridotto, 3 test; DSP della voce, brief §9) e
+  correzione con glide di 12 ms verso la nota bersaglio: tonica La 110 Hz,
+  figura del regime sul ritmo. Formanti −1,5/−3, portante 55–100 Hz, eco più
+  scura, coda ≥ 3,5 s. Prova: ingresso 150→170 Hz, uscita sempre sui
+  multipli di 110 Hz.
+- Disposizione del Capo Supremo: «deve essere come una trasmissione radio
+  dallo spazio». Aliena: banda stretta 280–3400 Hz con presenza e leggera
+  saturazione su tutta la voce (effetti compresi), statica con crepitii e
+  toni Quindar (2525 Hz apertura, 2475 Hz chiusura dopo 700 ms di pausa)
+  solo mentre il performer parla. Prova: silenzio = uscita nulla; bip di
+  apertura, statica in trasmissione, bip di chiusura, poi di nuovo nulla.
+
+## SESSION-2026-11-28-PIANO-071-ONDE-GRAVITAZIONALI
+
+- Obiettivo: brief Visual e nota del Vicario «Viaggio nelle Onde
+  Gravitazionali» → nuovo algoritmo del Morphing.
+- Audit preventivo dei deprecati: DEP-001 e DEP-002 `NON COINVOLTO`.
+- Motore puro, disegno Three.js, registrazione, 12 test. Resa in Electron
+  offscreen in quattro giri: la prima era un tunnel techno a anelli
+  concentrici (corretto); poi la variante dalla foto.
+- Disposizioni del Capo Supremo in sessione: colori dalle impostazioni;
+  sesta configurazione dalla foto; Liquid Morphing disattivato con onore
+  via opzione (ripiego su Oniric, difetto della rotazione a peso zero
+  corretto).
+- 1034 test verdi, typecheck, lint. Stato finale: collaudo dal vivo e
+  `pnpm build` aperti.
+
 ## SESSION-2026-11-21-NODO-UNA-IMMAGINE
 
 - Segnalazione del Capo Supremo: dentro un nodo una sola immagine, mentre
@@ -3480,3 +3575,72 @@ Registro cronologico delle sessioni di sviluppo e manutenzione per **Mistica Ele
 - **Verifica**: 1007 test verdi, lint, typecheck (errore preesistente solo
   in `__psyProbe.ts`, non tracciato); fotogrammi del motore controllati a
   vista. Non eseguiti: resa nella finestra Output, `pnpm build`.
+
+## 2026-11-28 — Rotazione morphing, passaggi legati, PsyHyp senza onde verticali
+
+- **Richieste**: verificare la rotazione morphing e che contenga tutti gli
+  algoritmi; togliere le onde verticali da PsyHyp; legare i morphing alle
+  strutture degli altri nel passaggio e allungarlo.
+- **Audit deprecati**: DEP-001 `NON COINVOLTO`, DEP-002 `NON COINVOLTO`.
+- **Fatto**: effetto di rotazione senza riavvii a catena (`settingsRef`,
+  attesa dal candidato scelto); test di regressione sul Control montato e di
+  copertura della rotazione; PsyHyp senza onde verticali; legame di struttura
+  fra le tele nei passaggi `standard`, durata 9–15 s.
+- **Verifica**: 1009 test verdi, typecheck, lint, resa in Electron.
+
+## 2026-11-28 — VARCO DOMINA senza scritta laterale
+
+- **Richiesta**: «togli la scritta varco domina».
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: tolte le due scritte lampeggianti ai lati dal display di DOMINA.
+- **Verifica**: typecheck, lint, 21 test DOMINA verdi.
+- **Poi**: «ogni tanto il varco rallenta, puoi glitchare anche lì» — glitch
+  sui fermi e sui rallentamenti dentro il viaggio di DOMINA (shader del
+  varco e fasce del tunnel). 860 test Brain verdi, typecheck, lint.
+
+## 2026-11-28 — VARCO DOMINA: ripresa VHS leggera
+
+- **Richiesta**: foto, raster e renderer di DOMINA dietro un filtro che
+  simuli leggermente la ripresa VHS.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: tono e morbidezza nel filtro dello strato foto; velo VHS sopra
+  lo strato (righe, rumore orizzontale, vignetta, frangia, cambio testine).
+  Registrato che supera per DOMINA il §2 della nota del Vicario.
+- **Verifica**: typecheck, lint, test, resa in Electron.
+- **Poi**: comparsa delle foto di DOMINA casuale 10–15 s (prima 6–9 s),
+  solo DOMINA. Test verdi.
+
+## 2026-11-28 — VARCO DOMINA: pulsante, data VHS, foto subito nette
+
+- **Richieste**: pulsante in console per VARCO DOMINA; le foto devono
+  arrivare prima all'opacità piena; ripristinare la data VHS in basso a
+  sinistra; foto più nette, meno coperte dal VHS.
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: pulsante «Varco Domina» (canale `fx:domina-button`); data
+  ripristinata (`DOMINA_DATE_OVERLAY_SUSPENDED = false`); riaffioramento
+  pieno entro la comparsa della prima foto (10–15 s); velo VHS alleggerito.
+- **Verifica**: typecheck, lint, test, `pnpm build`. Resa a schermo da fare.
+
+## 2026-11-28 — ENTITÀ (PIANO-070)
+
+- **Richiesta**: brief Visual ENTITÀ e nota decisionale del Vicario
+  («l'Ingegneria proceda»).
+- **Audit deprecati**: DEP-001 e DEP-002 `NON COINVOLTO`.
+- **Fatto**: archiviati i due documenti. Nuovo algoritmo del Morphing
+  `entita`: motore puro `entitaEngine.ts` e disegno Three.js
+  `entitaMorphingCanvas.ts`, registrato in tipi, rotazione, menu e Output.
+  Regime percettivo dal `bioPerceptionSource` già esistente.
+- **Verifica**: 1020 test (10 nuovi), typecheck, lint. Resa in Electron
+  offscreen: la prima mostrava entità troppo veloci e campo spesso vuoto,
+  corretti spinta, attrito, margini, profondità minima e rientro.
+- **Aperto**: resa nell'app, `pnpm build`, collaudo, scelte in PIANO-070 §5
+  (silenzio, membrana che ricorda una medusa, filamenti, rientro).
+- **Poi**: foto più evidenti (riaffioramento più rapido), VHS ancora ridotto,
+  connessione 50–75 s. 877 test verdi, `pnpm build`.
+- **Poi, revisione del Capo Supremo**: «più grande, muoversi fluente, vanno
+  bene 2 entità». Fatto: sempre due entità, corpi più grandi e più vicini,
+  spinta e virate fluide, attrito anisotropo. 1021 test (DUST VEIL instabile
+  già noto, passa da solo), typecheck, lint, resa in Electron.
+- **Poi**: «nel varco domina i raster e i render cambiano come normalmente
+  nella storia» — renderer avanzato a ogni foto, storia di quattro foto.
+  861 test Brain verdi, `pnpm build`.

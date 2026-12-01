@@ -25,7 +25,7 @@ function firstPresetIdForAlgorithm(algorithm: MorphingAlgorithm): string {
   if (algorithm === 'psy-hyp') return PSY_HYP_MORPHING_PRESETS[0]?.id ?? 'default'
   if (algorithm === 'oniric') return ONIRIC_PRESET_OPTIONS[0]?.id ?? 'default'
   if (algorithm === '2001') return SLIT_SCAN_PRESETS[0]?.id ?? 'base'
-  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil') return GRAMMAR_MORPHING_PRESETS[0].id
+  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil' || algorithm === 'entita' || algorithm === 'onde-gravitazionali') return GRAMMAR_MORPHING_PRESETS[0].id
   return MORPHING_PRESETS[0]?.id ?? 'ritual-drift'
 }
 
@@ -33,7 +33,7 @@ function presetExistsForAlgorithm(algorithm: MorphingAlgorithm, presetId: string
   if (algorithm === 'psy-hyp') return PSY_HYP_MORPHING_PRESETS.some((preset) => preset.id === presetId)
   if (algorithm === 'oniric') return ONIRIC_PRESET_OPTIONS.some((preset) => preset.id === presetId)
   if (algorithm === '2001') return SLIT_SCAN_PRESETS.some((preset) => preset.id === presetId)
-  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil') {
+  if (algorithm === 'black-panel-reveal' || algorithm === 'fluid-lattice' || algorithm === 'dust-veil' || algorithm === 'entita' || algorithm === 'onde-gravitazionali') {
     return GRAMMAR_MORPHING_PRESETS.some((preset) => preset.id === presetId)
   }
   return MORPHING_PRESETS.some((preset) => preset.id === presetId)
@@ -69,7 +69,7 @@ function RangeField({ label, min, max, step, value, display, disabled, onChange 
 }
 
 export function VisualControls({ settings, onChange }: Props) {
-  const morphingAlgorithm = settings.morphingAlgorithm || 'liquid'
+  const morphingAlgorithm = settings.morphingAlgorithm || 'oniric'
   const presetOptions =
     morphingAlgorithm === 'psy-hyp'
       ? PSY_HYP_MORPHING_PRESETS
@@ -77,7 +77,7 @@ export function VisualControls({ settings, onChange }: Props) {
         ? ONIRIC_PRESET_OPTIONS
         : morphingAlgorithm === '2001'
           ? SLIT_SCAN_PRESETS
-          : morphingAlgorithm === 'black-panel-reveal' || morphingAlgorithm === 'fluid-lattice' || morphingAlgorithm === 'dust-veil'
+          : morphingAlgorithm === 'black-panel-reveal' || morphingAlgorithm === 'fluid-lattice' || morphingAlgorithm === 'dust-veil' || morphingAlgorithm === 'entita' || morphingAlgorithm === 'onde-gravitazionali'
             ? GRAMMAR_MORPHING_PRESETS
             : MORPHING_PRESETS
   const presetValue = presetOptions.some((preset) => preset.id === settings.morphingPresetId)
@@ -308,13 +308,15 @@ export function VisualControls({ settings, onChange }: Props) {
                 })
               }}
             >
-              <option value="liquid">Liquid Morphing</option>
+              <option value="liquid" disabled>Liquid Morphing (disattivato)</option>
               <option value="2001" disabled>2001 (disattivato)</option>
               <option value="oniric">Oniric Morphing</option>
               <option value="psy-hyp">PsyHypMorphing</option>
               <option value="black-panel-reveal">Black Panel Reveal</option>
               <option value="fluid-lattice">Fluid Lattice Morph</option>
               <option value="dust-veil">Dust Veil</option>
+              <option value="entita">Entità</option>
+              <option value="onde-gravitazionali">Onde Gravitazionali</option>
             </select>
           </label>
           <label>

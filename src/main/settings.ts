@@ -9,6 +9,7 @@ import {
   isBrainRendererMode,
   isFlashMode,
   isMorphingAlgorithm,
+  fallbackMorphingAlgorithm,
   type AppSettings,
 } from '@shared/types'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
@@ -82,7 +83,7 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
         : 30_000,
     morphingAlgorithm: isMorphingAlgorithm(settings.morphingAlgorithm)
       ? settings.morphingAlgorithm
-      : 'liquid',
+      : fallbackMorphingAlgorithm(),
     audioMode: isAudioMode(settings.audioMode) ? settings.audioMode : 'baseline',
     flashMode: isFlashMode(settings.flashMode) ? settings.flashMode : 'mid',
     softMode: settings.softMode === true,
@@ -116,5 +117,24 @@ export function normalizeSettings(settings: AppSettings): AppSettings {
     // si ferma già da sola quando Brain comanda (ControlApp). Forzarla a
     // false la lasciava spenta al ritorno al morphing.
     dynamicMorphingRotationEnabled: settings.dynamicMorphingRotationEnabled !== false,
+    voiceInputDeviceId: typeof settings.voiceInputDeviceId === 'string' && settings.voiceInputDeviceId
+      ? settings.voiceInputDeviceId
+      : null,
+    voiceOutputDeviceId: typeof settings.voiceOutputDeviceId === 'string' && settings.voiceOutputDeviceId
+      ? settings.voiceOutputDeviceId
+      : null,
+    voiceInputGainDb: finiteInRange(settings.voiceInputGainDb, -24, 24, DEFAULT_SETTINGS.voiceInputGainDb),
+    voiceOutputVolume: finiteInRange(settings.voiceOutputVolume, 0, 1, DEFAULT_SETTINGS.voiceOutputVolume),
+    voiceIntensity: finiteInRange(settings.voiceIntensity, 0, 1, DEFAULT_SETTINGS.voiceIntensity),
+    voiceCharacter:
+      settings.voiceCharacter === 'profonda' || settings.voiceCharacter === 'aliena'
+        ? settings.voiceCharacter
+        : 'metamorphosis',
   }
+}
+
+function finiteInRange(value: unknown, min: number, max: number, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : fallback
 }

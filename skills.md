@@ -695,6 +695,57 @@ Regole:
 - `motionProfile` deve restare uno tra `dub`, `techno`, `ambient`
 - `lowPowerMode` deve fare merge coi default anche per settings salvati vecchi
 
+## Skill: BRAIN VOICE (PIANO-072)
+
+Quando usare:
+
+- la voce non parte, non si sente o non cambia con la musica
+- «Microfono disconnesso», «Microfono occupato»
+- larsen, voce che rientra nell'analisi musicale, latenza percepita
+
+File chiave:
+
+- `src/renderer/control/voice/brainVoiceGrammar.ts` (grammatica pura, test)
+- `src/renderer/control/voice/brainVoiceEngine.ts` (catena Web Audio)
+- `src/renderer/control/voice/useBrainVoice.ts`, `BrainVoicePanel.tsx`
+- invio dello stato percettivo: `OutputApp.tsx` (cerca `PIANO-072`)
+
+Verifiche, in quest'ordine:
+
+- l'uscita è aperta: senza Output lo stato percettivo non arriva e il
+  pannello dice «non disponibile» (la voce torna alla base, non si spegne);
+- il microfono scelto è collegato: la voce non ripiega mai su un altro;
+- la musica dell'analisi non arriva da un loopback dell'uscita su cui esce
+  la voce (ricorsione): scegliere un'altra «Uscita della voce»;
+- la latenza mostrata è una stima software; la misura vera è con loopback.
+
+Regole:
+
+- ON solo manuale, OFF all'avvio; lo stato acceso non si salva;
+- non modificare l'analisi audio né il ciclo Visual per la voce: la voce
+  consuma soltanto lo stato già calcolato;
+- niente `DynamicsCompressorNode` nella catena (lookahead di alcuni ms);
+- mai `param.value = …` su un AudioParam che poi si automatizza: in
+  Electron 33 blocca `setTargetAtTime` (voce muta al primo collaudo,
+  2026-11-30). Inizializzare con `setValueAtTime(v, ctx.currentTime)`;
+- niente transienti, `beatPulse` o `kickEnvelope` nella V1 (nota §7).
+- anti-larsen (`brainVoiceFeedback.ts`): taglia solo picchi stretti e
+  fermi; non sostituisce la posizione del microfono rispetto alle casse;
+- «CLIP» con avviso sul microfono = clip prima dell'app: abbassare
+  l'ingresso in Impostazioni di Sistema → Suono, non il gain dell'app.
+- mai l'Isolamento vocale di macOS sull'app (o su VS Code se la si lancia
+  da lì): vale per tutto il processo e toglie la musica all'analisi;
+- carattere `profonda`: il pitch shifter aggiunge ~30 ms; la distorsione
+  ha un gate nelle pause per non amplificare rumore e casse.
+- carattere `aliena`: il ritmo arriva dal clock dell'Output
+  (`fx:voice-rhythm`); «Ritmo non agganciato» nel pannello = uscita chiusa
+  o clock non attivo, e la voce resta senza note ritmiche.
+- autotune dell'`aliena`: senza nota stimata (consonanti, pause) tiene
+  l'ultima correzione; la stima (`brainVoicePitch.ts`) gira solo quando
+  l'autotune è attivo.
+- radio dell'`aliena`: statica e bip Quindar si aprono solo sopra la soglia
+  di voce (RMS 0,02) e si chiudono dopo 700 ms di pausa; in silenzio nulla.
+
 ## Skill: Luci DMX
 
 Quando usare:
@@ -938,3 +989,22 @@ Insidie note (non ripartire da zero — vedi anche skill "Renderer Brain"):
   Check Silenzio. Su FLUID BIND le rese hanno mostrato difetti invisibili
   nei numeri e nei test: un ponte sopra una testa, capi a cono da un
   poligono d'ombra, un blob all'arrivo dell'impulso.
+- la stessa procedura vale per un morphing WebGL (ENTITÀ, PIANO-070): in
+  Electron offscreen Three.js disegna davvero, e `toDataURL()` funziona se
+  il renderer ha `preserveDrawingBuffer: true`. Quel flag serve comunque:
+  il legame di struttura dei passaggi (`morphingStructureBinding.ts`) legge
+  la tela con `drawImage`. Sulle rese di ENTITÀ era visibile un difetto che
+  i test non coglievano: entità troppo veloci e campo vuoto per lunghi
+  tratti. Simulare almeno 90 s, non solo l'avvio.
+- ONDE GRAVITAZIONALI (PIANO-071): la prima resa, corretta nei numeri e nei
+  test, era il «tunnel techno banale» vietato dal brief (anelli concentrici
+  netti, raggi fissi). Per guardare una configurazione precisa il disegno
+  accetta `{ initialVariant }` come quarto argomento. I colori dei morphing
+  vengono da `basePinkColor` / `hotPinkColor` / `whiteFlashColor` delle
+  impostazioni (li cambia anche la rotazione dei colori dinamici).
+- disattivare un algoritmo del Morphing: aggiungerlo a
+  `DISABLED_MORPHING_ALGORITHMS` (`src/shared/types.ts`) e segnare
+  `disabled` la sua voce nel menu. Il ripiego è `fallbackMorphingAlgorithm()`,
+  mai un id scritto a mano (fino al 2026-11-28 era `'liquid'`, poi
+  disattivato). Nella scelta pesata della rotazione le famiglie a peso zero
+  vanno saltate: con `random() = 0` venivano scelte comunque.

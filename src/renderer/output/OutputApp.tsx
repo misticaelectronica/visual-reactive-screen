@@ -3,6 +3,7 @@ import QRCode from 'qrcode'
 import {
   isMorphingAlgorithm,
   isMorphingAlgorithmEnabled,
+  fallbackMorphingAlgorithm,
   type AppSettings,
   type MorphingAlgorithm,
   type MorphingTransitionState,
@@ -18,7 +19,13 @@ import { createVisualSurface } from './visualSurface'
 import { createMorphingCanvas } from './morphingCanvas'
 import { createBlackPanelMorphingCanvas } from './blackPanelMorphingCanvas'
 import { createFluidLatticeMorphingCanvas } from './fluidLatticeMorphingCanvas'
+import {
+  createMorphingStructureBinding,
+  type MorphingStructureBinding,
+} from './morphingStructureBinding'
 import { createDustVeilMorphingCanvas } from './dustVeilMorphingCanvas'
+import { createEntitaMorphingCanvas } from './entitaMorphingCanvas'
+import { createOndeGravitazionaliMorphingCanvas } from './ondeGravitazionaliMorphingCanvas'
 import { createOniricMorphingCanvas } from './oniricMorphingCanvas'
 import { createPsyHypMorphingCanvas } from './psyHypMorphingCanvas'
 import { create2001MorphingCanvas } from './slitScanCanvas'
@@ -155,6 +162,8 @@ const MORPHING_ALGO_LABELS: Record<string, string> = {
   'black-panel-reveal': 'Black Panel Reveal',
   'fluid-lattice': 'Fluid Lattice Morph',
   'dust-veil': 'Dust Veil',
+  entita: 'Entità',
+  'onde-gravitazionali': 'Onde Gravitazionali',
 }
 
 type VisualFamily = MorphingAlgorithm | 'brain'
@@ -169,6 +178,8 @@ type MorphingController = {
   __algo?: VisualFamily
   __key?: string
   __settings?: VisualStatePayload['settings']
+  /** Tela principale dell'algoritmo, per il legame di struttura nei passaggi. */
+  __canvas?: HTMLCanvasElement | null
 }
 
 type MorphingTransition = {
@@ -180,6 +191,8 @@ type MorphingTransition = {
   preserveFrom?: boolean
   visualElapsedMs: number
   lastVisualUpdateAt: number
+  /** Legame di struttura fra i due morphing (passaggi `standard`). */
+  binding?: MorphingStructureBinding | null
 }
 
 export function shouldApplyVisualChangeOnRhythm(
@@ -192,8 +205,10 @@ export function shouldApplyVisualChangeOnRhythm(
   return rhythm.beat || rhythm.beatPhase <= 0.07 || rhythm.beatPhase >= 0.93
 }
 
-const MORPHING_TRANSITION_MIN_MS = 4_500
-const MORPHING_TRANSITION_MAX_MS = 7_500
+// Raddoppiati (disp. Capo Supremo 2026-11-28: «aumenta il tempo di
+// transizione»), per dare spazio al legame di struttura fra i due morphing.
+const MORPHING_TRANSITION_MIN_MS = 9_000
+const MORPHING_TRANSITION_MAX_MS = 15_000
 const ENTER_2001_TRANSITION_MS = 3_600
 const EXIT_2001_TRANSITION_MS = 3_800
 const INTERNAL_2001_PRESET_TRANSITION_MS = 1_600
@@ -226,9 +241,12 @@ function randomTransitionDuration(): number {
   return MORPHING_TRANSITION_MIN_MS + Math.random() * (MORPHING_TRANSITION_MAX_MS - MORPHING_TRANSITION_MIN_MS)
 }
 
-/** Algoritmo effettivo: un algoritmo disattivato (oggi il 2001) ripiega su Liquid. */
+/**
+ * Algoritmo effettivo: un algoritmo disattivato (oggi 2001 e Liquid) ripiega
+ * sul primo attivo (`fallbackMorphingAlgorithm`, oggi Oniric).
+ */
 function activeMorphingAlgorithm(value: unknown): MorphingAlgorithm {
-  return isMorphingAlgorithm(value) && isMorphingAlgorithmEnabled(value) ? value : 'liquid'
+  return isMorphingAlgorithm(value) && isMorphingAlgorithmEnabled(value) ? value : fallbackMorphingAlgorithm()
 }
 
 function morphingKey(state: VisualStatePayload): string {
@@ -243,7 +261,7 @@ function morphingFamilyFromKey(key: string): VisualFamily | 'none' {
   if (key === 'none') return 'none'
   const family = key.split(':')[0]
   if (family === 'brain') return 'brain'
-  return isMorphingAlgorithm(family) ? family : 'liquid'
+  return isMorphingAlgorithm(family) ? family : fallbackMorphingAlgorithm()
 }
 
 function visualModeActive(state: VisualStatePayload): boolean {
@@ -297,6 +315,7 @@ function createMorphingController(
     return controller
   }
   const algo = activeMorphingAlgorithm(state.settings.morphingAlgorithm)
+  const canvasesBefore = new Set(container.querySelectorAll('canvas'))
   const controller: MorphingController =
     algo === 'oniric'
       ? createOniricMorphingCanvas(container, rhythmSource)
@@ -310,11 +329,36 @@ function createMorphingController(
               ? createFluidLatticeMorphingCanvas(container, rhythmSource)
               : algo === 'dust-veil'
                 ? createDustVeilMorphingCanvas(container, rhythmSource)
-                : createMorphingCanvas(container, rhythmSource)
+                : algo === 'entita'
+                  ? createEntitaMorphingCanvas(container, rhythmSource, bioPerceptionSource)
+                  : algo === 'onde-gravitazionali'
+                    ? createOndeGravitazionaliMorphingCanvas(container, rhythmSource, bioPerceptionSource)
+                    : createMorphingCanvas(container, rhythmSource)
   controller.__algo = algo
   controller.__key = morphingKey(state)
   controller.__settings = state.settings
+  controller.__canvas = largestNewCanvas(container, canvasesBefore)
   return controller
+}
+
+function largestNewCanvas(container: HTMLElement, before: Set<HTMLCanvasElement>): HTMLCanvasElement | null {
+  let best: HTMLCanvasElement | null = null
+  container.querySelectorAll('canvas').forEach((canvas) => {
+    if (before.has(canvas)) return
+    if (!best || canvas.width * canvas.height > best.width * best.height) best = canvas
+  })
+  return best
+}
+
+function structureBindingFor(
+  container: HTMLElement,
+  kind: MorphingTransitionState['kind'],
+  from: MorphingController | null,
+  to: MorphingController | null,
+): MorphingStructureBinding | null {
+  if (kind !== 'standard' || !from?.__canvas || !to?.__canvas) return null
+  if (from.__algo === 'brain' || to.__algo === 'brain') return null
+  return createMorphingStructureBinding(container, from.__canvas, to.__canvas)
 }
 
 function beginMorphingTransition(
@@ -338,22 +382,24 @@ function beginMorphingTransition(
         : kind === 'internal2001'
           ? INTERNAL_2001_PRESET_TRANSITION_MS
           : randomTransitionDuration()
+  const to = createMorphingController(
+    container,
+    state,
+    onBrainStoryCycleComplete,
+    rhythmSource,
+    bioPerceptionSource,
+    bioRegimeReasonSource,
+  )
   return {
     from,
-    to: createMorphingController(
-      container,
-      state,
-      onBrainStoryCycleComplete,
-      rhythmSource,
-      bioPerceptionSource,
-      bioRegimeReasonSource,
-    ),
+    to,
     durationMs,
     active: true,
     kind,
     preserveFrom,
     visualElapsedMs: 0,
     lastVisualUpdateAt: performance.now(),
+    binding: structureBindingFor(container, kind, from, to),
   }
 }
 
@@ -404,6 +450,12 @@ function updateMorphingTransition(
     transition.from?.setOpacity?.(1)
     transition.from?.setTransitionState?.({ kind: 'exit2001', progress })
     transition.to?.setOpacity?.(smootherstep(Math.max(0, (progress - 0.18) / 0.82)))
+  } else if (transition.binding) {
+    // A cede tardi, B prende il quadro tardi: in mezzo B esiste soprattutto
+    // dentro le strutture di A, e poi A dentro quelle di B.
+    transition.from?.setOpacity?.(1 - smootherstep((progress - 0.3) / 0.55))
+    transition.to?.setOpacity?.(smootherstep((progress - 0.4) / 0.55))
+    transition.binding.update(progress)
   } else {
     transition.from?.setOpacity?.(1 - progress)
     transition.to?.setOpacity?.(progress)
@@ -414,6 +466,7 @@ function updateMorphingTransition(
   transition.to?.updateState(state)
 
   if (progress >= 1) {
+    transition.binding?.destroy()
     transition.from?.setTransitionState?.(null)
     transition.to?.setTransitionState?.(null)
     if (!transition.preserveFrom) transition.from?.destroy()
@@ -652,9 +705,23 @@ export function OutputApp() {
     // ingest, letto dal controller solo quando logga un cambio di regime.
     let bioRegimeReason = bioPerceptionClock.getRegimeDiagnostics().regimeReason
     const bioRegimeReasonSource = () => bioRegimeReason
+    let lastVoicePerceptionSentAt = Number.NEGATIVE_INFINITY
+    let lastVoiceRhythmSentAt = Number.NEGATIVE_INFINITY
     let rhythmRafId = 0
     const projectRhythm = (now: number) => {
       rhythmState = rhythmClock.projectState(performance.timeOrigin + now)
+      // BRAIN VOICE: il ritmo già proiettato, in sola lettura, a ~50 Hz.
+      if (now - lastVoiceRhythmSentAt >= 20) {
+        lastVoiceRhythmSentAt = now
+        window.fxOutput?.sendVoiceRhythm?.({
+          active: rhythmState.active ?? false,
+          beatIndex: rhythmState.beatIndex,
+          beatPhase: rhythmState.beatPhase,
+          beatPulse: rhythmState.beatPulse,
+          kickEnvelope: rhythmState.kickEnvelope,
+          beatDurationMs: rhythmState.beatDurationMs,
+        })
+      }
       const transition = morphingTransitionRef.current
       if (transition?.active && latestRenderedState) {
         const completed = updateMorphingTransition(
@@ -746,6 +813,22 @@ export function OutputApp() {
         if (nextAudioMode !== audioMode) {
           audioMode = nextAudioMode
           brainLog('perception', `regime Audio selezionato: ${audioMode}`, { audioMode })
+        }
+        // BRAIN VOICE (PIANO-072): la voce consuma lo stato percettivo già
+        // calcolato qui, in sola lettura, a 5 Hz. Nessun segnale nuovo: la
+        // «musica assente» è il silenzio reale già autorizzato dalla baseline.
+        if (receivedAt - lastVoicePerceptionSentAt >= 200) {
+          lastVoicePerceptionSentAt = receivedAt
+          const voiceBio = bioPerceptionSource()
+          window.fxOutput?.sendBioPerception?.({
+            regime: voiceBio.regime,
+            perceptualPressure: voiceBio.signals.perceptualPressure,
+            persistence: voiceBio.signals.persistence,
+            change: voiceBio.signals.change,
+            residual: voiceBio.signals.residual,
+            pressureTrend: voiceBio.signals.pressureTrend,
+            musicPresent: !bioPerceptionClock.getRegimeDiagnostics().silenceAuthorized,
+          })
         }
         // PIANO-040: overlay diagnostico — solo lettura, nessun effetto sul
         // comportamento. `previousBioRegimeRef` distingue "primo valore mai
